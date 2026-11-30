@@ -144,6 +144,129 @@ musicBtn.addEventListener("click", () => {
   renderMusic();
 });
 const typeBtn = document.getElementById("typebtn");
+const settingsEl = document.getElementById("settings");
+const settingsBtn = document.getElementById("settingsbtn");
+const settingsClose = document.getElementById("settings-close");
+const settingsSave = document.getElementById("settings-save");
+const settingsMsg = document.getElementById("settings-msg");
+
+const EYE_OPEN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+document.querySelectorAll("#settings .spw").forEach((wrap) => {
+  const inp = wrap.querySelector("input");
+  const eye = document.createElement("button");
+  eye.type = "button";
+  eye.className = "seye";
+  eye.setAttribute("aria-label", "Reveal secret");
+  eye.setAttribute("aria-pressed", "false");
+  eye.innerHTML = EYE_OPEN;
+  eye.onclick = () => {
+    const shown = inp.type === "text";
+    inp.type = shown ? "password" : "text";
+    eye.setAttribute("aria-pressed", String(!shown));
+    eye.setAttribute("aria-label", shown ? "Reveal secret" : "Hide secret");
+    eye.innerHTML = shown ? EYE_OPEN : EYE_CLOSED;
+  };
+  wrap.appendChild(eye);
+});
+
+document.querySelectorAll("#settings-tabs button").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll("#settings-tabs button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll("#settings .stab").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    const pane = document.querySelector(`#settings .stab[data-pane="${btn.dataset.tab}"]`);
+    if (pane) pane.classList.add("active");
+    settleShape();
+  };
+});
+
+function populateSettings(data) {
+  const cfg = data.config || {};
+  document.querySelectorAll("#settings [data-cfg]").forEach((el) => {
+    const val = cfg[el.dataset.cfg];
+    if (el.type === "checkbox") el.checked = Boolean(val);
+    else if (val !== undefined && val !== null) el.value = val;
+  });
+  const env = data.env || {};
+  document.querySelectorAll("#settings [data-env]").forEach((el) => {
+    if (env[el.dataset.env] !== undefined) el.value = env[el.dataset.env] || "";
+  });
+  const secrets = data.secrets || {};
+  document.querySelectorAll("#settings [data-hint]").forEach((el) => {
+    const info = secrets[el.dataset.hint];
+    el.textContent = info && info.is_set ? `(${info.hint})` : "(unset)";
+  });
+  document.querySelectorAll("#settings [data-secret]").forEach((el) => { el.value = ""; });
+}
+
+async function openSettingsPanel() {
+  if (!settingsEl) return;
+  hideCard();
+  settingsEl.classList.add("show");
+  window.kaz.inputOpen();
+  settleShape();
+  settingsMsg.textContent = "Loading...";
+  settingsMsg.className = "";
+  const data = await window.kaz.loadSettings();
+  if (data && data.error) {
+    settingsMsg.textContent = data.error;
+    settingsMsg.className = "err";
+  } else {
+    populateSettings(data || {});
+    settingsMsg.textContent = "Ready";
+    settingsMsg.className = "ok";
+  }
+}
+
+function closeSettingsPanel() {
+  if (!settingsEl) return;
+  settingsEl.classList.remove("show");
+  window.kaz.inputClose();
+  settleShape();
+}
+
+if (settingsBtn) {
+  settingsBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+  settingsBtn.onclick = (e) => {
+    e.stopPropagation();
+    if (settingsEl && settingsEl.classList.contains("show")) closeSettingsPanel();
+    else openSettingsPanel();
+  };
+}
+if (settingsClose) settingsClose.onclick = () => closeSettingsPanel();
+if (settingsSave) {
+  settingsSave.onclick = async () => {
+    settingsSave.disabled = true;
+    settingsSave.classList.add("loading");
+    settingsMsg.textContent = "Saving...";
+    settingsMsg.className = "";
+    const config = {};
+    document.querySelectorAll("#settings [data-cfg]").forEach((el) => {
+      const k = el.dataset.cfg;
+      if (el.type === "checkbox") config[k] = el.checked;
+      else if (el.type === "number") config[k] = el.value === "" ? 0 : Number(el.value);
+      else config[k] = el.value;
+    });
+    const env = {};
+    document.querySelectorAll("#settings [data-env]").forEach((el) => { env[el.dataset.env] = el.value; });
+    document.querySelectorAll("#settings [data-secret]").forEach((el) => {
+      if (el.value.trim()) env[el.dataset.secret] = el.value.trim();
+    });
+    const res = await window.kaz.saveSettings({ config, env });
+    if (res && res.error) {
+      settingsMsg.textContent = res.error;
+      settingsMsg.className = "err";
+    } else {
+      populateSettings(res || {});
+      settingsMsg.textContent = "Saved!";
+      settingsMsg.className = "ok";
+    }
+    settingsSave.disabled = false;
+    settingsSave.classList.remove("loading");
+  };
+}
 const typeBox = document.getElementById("typebox");
 const card = document.getElementById("card");
 const copilotEl = document.getElementById("copilot");
@@ -173,6 +296,7 @@ function reportShape() {
   const rects = [rectOf(pill, 6)];
   if (card.classList.contains("show")) rects.push(rectOf(card, 2));
   if (copilotEl.classList.contains("show")) rects.push(rectOf(copilotEl, 2));
+  if (settingsEl && settingsEl.classList.contains("show")) rects.push(rectOf(settingsEl, 2));
   if (askPanel.classList.contains("show")) rects.push(rectOf(askPanel, 2));
   const key = JSON.stringify(rects);
   if (key !== lastShape) { lastShape = key; window.kaz.setShape(rects); }
@@ -382,6 +506,8 @@ window.kaz.onEvent((evt) => {
     openAsk(String(evt.text || ""));
   } else if (evt.type === "input") {
     openTyping();
+  } else if (evt.type === "settings") {
+    if (evt.open) openSettingsPanel(); else closeSettingsPanel();
   } else if (evt.type === "timer") {
     if (evt.action === "clear") timers.clear();
     else if (evt.action === "add" && evt.alarm) { /* alarms never hold the island open */ }

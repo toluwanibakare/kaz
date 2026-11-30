@@ -70,6 +70,7 @@ class RemoteServer:
         self._busy = asyncio.Lock()
         self._code: dict | None = None   # one-time pairing code: {code, expires, fails}
         self._fails: dict[str, list[float]] = {}
+        self._idempotency: dict[str, tuple[str, dict]] = {}
         self._runner: web.AppRunner | None = None
         self._last_shot: str | None = None
 
@@ -94,6 +95,37 @@ class RemoteServer:
     # ---- handlers ----
     async def _index(self, request: web.Request) -> web.StreamResponse:
         return web.FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def _settings_page(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(WEB_DIR / "settings.html", headers={"Cache-Control": "no-store"})
+
+    async def _settings_get(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        from app.core.settings_store import load_settings_payload
+        return web.json_response(load_settings_payload())
+
+    async def _settings_post(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.json_response({"error": "unauthorized"}, status=401)
+        import hashlib, json as _json
+        raw_body = await request.read()
+        req_hash = hashlib.sha256(raw_body).hexdigest()
+        idem_key = request.headers.get("Idempotency-Key", "").strip()
+        if idem_key and idem_key in self._idempotency:
+            prev_hash, prev_resp = self._idempotency[idem_key]
+            if prev_hash != req_hash:
+                return web.json_response({"error": "Idempotency-Key reused with different payload"}, status=422)
+            return web.json_response(prev_resp)
+        try:
+            from app.core.settings_store import SettingsUpdate, save_settings_payload
+            payload = SettingsUpdate(**_json.loads(raw_body.decode("utf-8") or "{}"))
+            saved = save_settings_payload(payload)
+        except Exception as e:
+            return web.json_response({"error": str(e)}, status=400)
+        if idem_key:
+            self._idempotency[idem_key] = (req_hash, saved)
+        return web.json_response(saved)
 
     async def _status(self, request: web.Request) -> web.Response:
         if not self._authorized(request):
@@ -360,6 +392,9 @@ class RemoteServer:
     async def start(self):
         app = web.Application(client_max_size=8_000_000)
         app.router.add_get("/", self._index)
+        app.router.add_get("/settings", self._settings_page)
+        app.router.add_get("/api/settings", self._settings_get)
+        app.router.add_post("/api/settings", self._settings_post)
         app.router.add_get("/api/status", self._status)
         app.router.add_post("/api/text", self._text)
         app.router.add_post("/api/voice", self._voice)

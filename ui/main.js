@@ -14,7 +14,7 @@ const DEMO = process.argv.includes("--demo");
 const SOCK = process.env.KAZ_UI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ui.sock");
 const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ai.sock");
 const WIN_W = 560;
-const WIN_H = 420;   // taller window for the copilot Q and A feed card
+const WIN_H = 520;   // taller window for copilot feed and settings dropdown
 const COMPACT_W = 200;   // compact copilot view: orb only, draggable anywhere
 const COMPACT_H = 64;
 const TOP_GAP = 6;
@@ -277,6 +277,21 @@ ipcMain.on("ui:text", (_e, text) => {
 });
 ipcMain.on("ui:always-on-top", (_e, on) => applyAlwaysOnTop(!!on));
 ipcMain.on("ui:copy", (_e, text) => clipboard.writeText(String(text || "")));
+function queryDaemon(cmd) {
+  return new Promise((resolve) => {
+    let out = "";
+    const c = net.createConnection(AI_SOCK_PATH, () => c.end(cmd + "\n"));
+    c.on("data", (d) => { out += d.toString(); });
+    c.on("end", () => {
+      try { resolve(JSON.parse(out.trim() || "{}")); }
+      catch (_) { resolve({ error: out.trim() || "Invalid response from KAZ daemon" }); }
+    });
+    c.on("error", () => resolve({ error: "KAZ daemon is not running" }));
+  });
+}
+ipcMain.handle("ui:settings-load", () => queryDaemon("settings-get"));
+ipcMain.handle("ui:settings-save", (_e, payload) => queryDaemon("settings-save " + JSON.stringify(payload || {})));
+ipcMain.on("ui:settings", () => emit({ type: "settings", open: true }));
 // Hover button -> ask the daemon to go into standby (it also stops this HUD).
 ipcMain.on("ui:shutdown", () => {
   const AI_SOCK = AI_SOCK_PATH;

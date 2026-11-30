@@ -1100,6 +1100,22 @@ async def handle_start(args):
                 from app.tools.copilot import toggle_copilot
                 ok, msg = await toggle_copilot()
                 return "ok" if ok else f"error: {msg}"
+            if cmd == "settings-get":
+                import json as _json
+                from app.core.settings_store import load_settings_payload
+                return _json.dumps(load_settings_payload())
+            if cmd.startswith("settings-save "):
+                import json as _json
+                from app.core.settings_store import SettingsUpdate, save_settings_payload
+                try:
+                    data = _json.loads(cmd[14:])
+                    saved = save_settings_payload(SettingsUpdate(**data))
+                    return _json.dumps(saved)
+                except Exception as e:
+                    return _json.dumps({"error": str(e)})
+            if cmd == "settings-open":
+                from app.ui.bridge import send
+                return "ok" if send({"type": "settings", "open": True}) else "no-hud"
             if cmd == "voice-note":
                 asyncio.create_task(_capture_voice_note(ctx))
                 return "ok"
@@ -1681,6 +1697,7 @@ def _main_impl():
 
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
+    sub.add_parser("settings", help="Open the KAZ Settings Web UI in your browser")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1760,6 +1777,15 @@ def _main_impl():
         print(f"Pairing code (valid 5 minutes, one use): {reply}" if reply and reply.isdigit() else "KAZ isn't running or the phone remote is off.")
     elif args.cmd == "remote":
         _print_remote_pairing()
+    elif args.cmd == "settings":
+        from app.core.control import send_command
+        reply = send_command("settings-open", timeout=3.0)
+        if reply == "ok":
+            print("Opened Settings dropdown in KAZ HUD.")
+        else:
+            from app.core.settings_store import ENV_PATH
+            from app.core.config import USER_CONFIG
+            print(f"KAZ HUD isn't running. User config: {USER_CONFIG} | Secrets: {ENV_PATH}")
     elif args.cmd == "type":
         from app.core.control import send_command
         reply = send_command("type")

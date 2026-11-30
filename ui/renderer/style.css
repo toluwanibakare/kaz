@@ -166,7 +166,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 
 /* ---- hover: the muted capsule offers a shutdown button ---- */
 #hint { display: none; flex: none; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-#power, #typebtn {
+#power, #typebtn, #settingsbtn {
   display: none;
   flex: none;
   place-items: center;
@@ -181,7 +181,14 @@ body.compact #card, body.compact #ask { display: none !important; }
   transition: background 200ms var(--ease);
 }
 #power:hover { background: color-mix(in srgb, #f87171 34%, var(--bg)); }
-#power svg, #typebtn svg { width: 18px; height: 18px; display: block; }
+#power svg, #typebtn svg, #settingsbtn svg { width: 18px; height: 18px; display: block; }
+#settingsbtn {
+  margin-left: 0;
+  color: #cbd5e1;
+  background: color-mix(in srgb, #94a3b8 14%, var(--bg));
+  border-color: color-mix(in srgb, #94a3b8 32%, transparent);
+}
+#settingsbtn:hover { background: color-mix(in srgb, #94a3b8 28%, var(--bg)); }
 #typebtn {
   border-color: color-mix(in srgb, #38bdf8 55%, transparent);
   background: color-mix(in srgb, #38bdf8 18%, var(--bg));
@@ -191,7 +198,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 
 #pill[data-state="idle"]:hover { transform: scale(1); opacity: 1; padding: 0 8px 0 8px; gap: 12px; }
 #pill[data-state="idle"]:hover #hint { display: block; }
-#pill[data-state="idle"]:hover #power, #pill[data-state="idle"]:hover #typebtn { display: grid; }
+#pill[data-state="idle"]:hover #power, #pill[data-state="idle"]:hover #typebtn, #pill[data-state="idle"]:hover #settingsbtn { display: grid; }
 
 /* ---- typing ---- */
 #typebox {
@@ -211,7 +218,7 @@ body.compact #card, body.compact #ask { display: none !important; }
 #pill[data-typing="1"] { transform: scale(1); opacity: 1; width: 460px; padding: 0 16px 0 8px; border-color: color-mix(in srgb, #38bdf8 55%, transparent); }
 #pill[data-typing="1"] #typebox { display: block; }
 #pill[data-typing="1"] #body, #pill[data-typing="1"] #wave, #pill[data-typing="1"] #chip,
-#pill[data-typing="1"] #hint, #pill[data-typing="1"] #power, #pill[data-typing="1"] #typebtn { display: none !important; }
+#pill[data-typing="1"] #hint, #pill[data-typing="1"] #power, #pill[data-typing="1"] #typebtn, #pill[data-typing="1"] #settingsbtn { display: none !important; }
 
 /* ---- reply card (typed replies and long answers) ---- */
 #card {
@@ -411,5 +418,78 @@ body.compact #card, body.compact #ask { display: none !important; }
   color: var(--fg);
   font-size: 14px;
 }
+
+#settings {
+  display: none;
+  flex-direction: column;
+  width: 500px;
+  max-height: 410px;
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  color: var(--fg);
+  font: 500 12px/1.4 "Inter", "Cantarell", system-ui, sans-serif;
+  gap: 10px;
+}
+#settings.show { display: flex; }
+#settings-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+#settings-title { font-weight: 700; font-size: 12px; color: #38bdf8; letter-spacing: 0.04em; text-transform: uppercase; }
+#settings-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+#settings-tabs button, #settings-close {
+  height: 22px; padding: 0 8px; border-radius: 9999px; border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg)); color: var(--muted);
+  font: 600 11px/1 "Inter", "Cantarell", system-ui, sans-serif; cursor: pointer;
+}
+#settings-tabs button.active {
+  border-color: color-mix(in srgb, #38bdf8 55%, transparent);
+  background: color-mix(in srgb, #38bdf8 18%, var(--bg)); color: #38bdf8;
+}
+#settings-body { overflow-y: auto; max-height: 270px; padding-right: 4px; }
+#settings-body::-webkit-scrollbar { width: 4px; }
+#settings-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 9999px; }
+.stab { display: none; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stab.active { display: grid; }
+label.sf { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; }
+label.sf em { font-style: normal; color: #34d399; font-size: 10px; }
+label.sf input, label.sf select {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.06); color: var(--fg);
+  font: 500 12px/1 "Inter", "Cantarell", system-ui, sans-serif; outline: none;
+}
+label.sf input[type="password"] { font-size: 16px; letter-spacing: 0.2em; }
+label.sf input:focus, label.sf select:focus { border-color: #38bdf8; }
+.spw { position: relative; display: flex; align-items: center; }
+.spw input { padding-right: 30px; }
+.seye {
+  position: absolute; right: 3px; width: 24px; height: 24px; border: none; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+}
+.seye:hover { color: var(--fg); background: rgba(255, 255, 255, 0.1); }
+label.sc {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px; border-radius: 8px; border: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.04); color: var(--fg); font-size: 11px;
+}
+#settings-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#settings-msg { color: var(--muted); font-size: 11px; }
+#settings-msg.ok { color: #34d399; }
+#settings-msg.err { color: #f87171; }
+#settings-save {
+  height: 28px; padding: 0 14px; border-radius: 9999px; border: none; cursor: pointer;
+  background: #38bdf8; color: #06121a; font: 700 12px/1 "Inter", "Cantarell", system-ui, sans-serif;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+#settings-save:disabled { opacity: 0.6; cursor: not-allowed; }
+.sspin {
+  width: 11px; height: 11px; border: 2px solid rgba(6, 18, 26, 0.25); border-top-color: #06121a;
+  border-radius: 50%; animation: sp 0.7s linear infinite; display: none;
+}
+#settings-save.loading .sspin { display: inline-block; }
+@keyframes sp { to { transform: rotate(360deg); } }
 #copilot[data-compact="1"] .copilot-item:not(.latest) { display: none; }
 
