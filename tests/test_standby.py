@@ -24,18 +24,31 @@ async def test_standby_then_wake(tmp_path, monkeypatch):
     flag = tmp_path / "standby"
     calls = []
     monkeypatch.setattr(kmain, "STANDBY_FLAG", flag)
-    monkeypatch.setattr(kmain, "_systemctl_user", lambda action, unit: calls.append((action, unit)))
+    monkeypatch.setattr(kmain, "_hud_service", calls.append)
     monkeypatch.setattr(kmain, "_quiet", False)
     monkeypatch.setattr("app.ui.bridge.send", lambda e: False)
-    sock = tmp_path / "kaz-ui.sock"
-    sock.touch()
-    monkeypatch.setattr("app.ui.bridge.SOCK_PATH", str(sock))  # pretend the HUD socket is up
+    monkeypatch.setattr("app.core.ipc.ipc_exists", lambda p: True)  # pretend the HUD socket is up
 
     await kmain._enter_standby(FakeTTS())
-    assert kmain.is_quiet() and flag.exists() and ("stop", "kaz-ui.service") in calls
+    assert kmain.is_quiet() and flag.exists() and calls == ["stop"]
 
     await kmain._wake()
-    assert not kmain.is_quiet() and not flag.exists() and ("start", "kaz-ui.service") in calls
+    assert not kmain.is_quiet() and not flag.exists() and calls == ["stop", "start"]
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_hud_service_uses_systemd_on_linux_and_hud_module_on_windows(monkeypatch, platform):
+    from app.ui import hud
+    calls = []
+    monkeypatch.setattr(kmain.sys, "platform", platform)
+    monkeypatch.setattr(kmain, "_systemctl_user", lambda action, unit: calls.append(("systemctl", action, unit)))
+    monkeypatch.setattr(hud, "start", lambda: calls.append(("hud", "start")))
+    monkeypatch.setattr(hud, "stop", lambda: calls.append(("hud", "stop")))
+    kmain._hud_service("stop")
+    kmain._hud_service("start")
+    if platform == "linux":
+        assert calls == [("systemctl", "stop", "kaz-ui.service"), ("systemctl", "start", "kaz-ui.service")]
+    else:
+        assert calls == [("hud", "stop"), ("hud", "start")]
 
 @pytest.mark.asyncio
 async def test_monitor_is_silent_in_standby():

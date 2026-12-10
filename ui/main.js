@@ -11,8 +11,12 @@ const fs = require("fs");
 const path = require("path");
 
 const DEMO = process.argv.includes("--demo");
-const SOCK = process.env.KAZ_UI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ui.sock");
-const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || path.join(process.env.XDG_RUNTIME_DIR || "/tmp", "kaz-ai.sock");
+const IS_WIN = process.platform === "win32";
+// Unix sockets on Linux, named pipes on Windows. Names must match app/core/ipc.py.
+const ipcPath = (name) => IS_WIN ? "\\\\.\\pipe\\" + name : path.join(process.env.XDG_RUNTIME_DIR || "/tmp", name + ".sock");
+const NOT_RUNNING = "KAZ isn't running. " + (IS_WIN ? "Run kaz-ai start --daemon to start it." : "Press Super+Space to start it.");
+const SOCK = process.env.KAZ_UI_SOCK || ipcPath("kaz-ui");
+const AI_SOCK_PATH = process.env.KAZ_AI_SOCK || ipcPath("kaz-ai");
 const WIN_W = 560;
 const WIN_H = 520;   // taller window for copilot feed and settings dropdown
 const COMPACT_W = 200;   // compact copilot view: orb only, draggable anywhere
@@ -49,6 +53,7 @@ let tray = null;
 let server = null;
 let copilotCompact = false;    // copilot compact view: orb only
 let copilotOnTop = true;       // copilot always-on-top request
+let placedOn = null;           // id of the display the pill sits on
 
 function loadIcons() {
   const set = require("@iconify-json/solar/icons.json");
@@ -62,11 +67,19 @@ function loadIcons() {
   return out;
 }
 
+// Windows: the pill sits on the screen the mouse is on. Linux keeps the primary display (Wayland apps can't read the
+// pointer position reliably).
+function targetDisplay() {
+  return IS_WIN ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getPrimaryDisplay();
+}
+
 function placeWindow() {
   if (!win) return;
   const w = copilotCompact ? COMPACT_W : WIN_W;
   const h = copilotCompact ? COMPACT_H : WIN_H;
-  const { workArea, bounds } = screen.getPrimaryDisplay();
+  const display = targetDisplay();
+  const { workArea, bounds } = display;
+  placedOn = display.id;
   const x = Math.round(bounds.x + (bounds.width - w) / 2);
   win.setBounds({ x, y: workArea.y + TOP_GAP, width: w, height: h });
 }
@@ -131,6 +144,8 @@ function createWindow() {
     if (DEMO) runDemo();
   });
   screen.on("display-metrics-changed", placeWindow);
+  // Follow the mouse to another screen; the compact copilot view stays where it was dragged.
+  if (IS_WIN) setInterval(() => { if (!copilotCompact && targetDisplay().id !== placedOn) placeWindow(); }, 700);
 }
 
 function applyAlwaysOnTop(on) {
@@ -169,7 +184,7 @@ function emit(evt) {
 }
 
 function startSocket() {
-  try { fs.unlinkSync(SOCK); } catch (_) { /* not there */ }
+  if (!IS_WIN) { try { fs.unlinkSync(SOCK); } catch (_) { /* not there */ } }
   server = net.createServer((conn) => {
     let buf = "";
     conn.setEncoding("utf8");
@@ -185,7 +200,8 @@ function startSocket() {
     });
     conn.on("error", () => {});
   });
-  server.listen(SOCK, () => fs.chmodSync(SOCK, 0o600));
+  server.on("error", (e) => console.error("HUD socket error:", e.code, e.message));
+  server.listen(SOCK, () => { if (!IS_WIN) fs.chmodSync(SOCK, 0o600); });
 }
 
 function runDemo() {
@@ -209,6 +225,7 @@ function runDemo() {
 }
 
 function createTray() {
+  if (IS_WIN) return;   // Windows: the daemon owns the tray icon (app/desktop/tray_windows.py), so it survives standby
   try {
     tray = new Tray(nativeImage.createEmpty());
     const item = (label, state, text) => ({ label, click: () => emit({ type: "state", state, text, preview: true }) });
@@ -265,7 +282,7 @@ ipcMain.on("ui:ask", (_e, payload) => {
   const p = payload || {};
   const line = JSON.stringify({ mode: String(p.mode || "explain"), text: String(p.text || "").slice(0, 6000), question: String(p.question || "").slice(0, 500) });
   const c = net.createConnection(AI_SOCK, () => c.end("ask " + line + "\n"));
-  c.on("error", () => emit({ type: "reply", text: "KAZ isn't running. Press Super+Space to start it." }));
+  c.on("error", () => emit({ type: "reply", text: NOT_RUNNING }));
 });
 // Typed message -> daemon (same brain and tools as voice).
 ipcMain.on("ui:text", (_e, text) => {
@@ -273,7 +290,7 @@ ipcMain.on("ui:text", (_e, text) => {
   const msg = String(text || "").replace(/\s+/g, " ").trim().slice(0, 2000);
   if (!msg) return;
   const c = net.createConnection(AI_SOCK, () => c.end("text " + msg + "\n"));
-  c.on("error", () => emit({ type: "reply", text: "KAZ isn't running. Press Super+Space to start it." }));
+  c.on("error", () => emit({ type: "reply", text: NOT_RUNNING }));
 });
 ipcMain.on("ui:always-on-top", (_e, on) => applyAlwaysOnTop(!!on));
 ipcMain.on("ui:copy", (_e, text) => clipboard.writeText(String(text || "")));
@@ -300,4 +317,4 @@ ipcMain.on("ui:shutdown", () => {
   setTimeout(() => app.quit(), 2500);
 });
 app.on("window-all-closed", () => app.quit());
-app.on("will-quit", () => { try { fs.unlinkSync(SOCK); } catch (_) {} });
+app.on("will-quit", () => { if (!IS_WIN) { try { fs.unlinkSync(SOCK); } catch (_) {} } });

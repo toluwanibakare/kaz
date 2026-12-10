@@ -73,6 +73,7 @@ async def test_take_screenshot(tmp_path, monkeypatch):
     monkeypatch.setattr(screen, "save_to_pictures", lambda p: tmp_path / "saved.png")
     monkeypatch.setattr(screen, "copy_image_to_clipboard", lambda p: copied.append(str(p)) or True)
 
+    monkeypatch.setattr(screen.sys, "platform", "linux")   # the GNOME path; Windows has its own test
     ok, msg = await screen.take_screenshot_tool(screen.ScreenshotArgs())
     assert ok is True and "clipboard" in msg
     assert copied and not shot_dir.exists()  # temp capture is deleted after use
@@ -86,5 +87,6 @@ async def test_screenshot_prefers_gnome_shortcut(monkeypatch):
         raise AssertionError("backup capture should not run when the GNOME shortcut worked")
     monkeypatch.setattr(screen, "shell_screenshot", shell_ok)
     monkeypatch.setattr(screen, "capture_screen", must_not_run)
+    monkeypatch.setattr(screen.sys, "platform", "linux")   # the GNOME path; Windows has its own test
     ok, msg = await screen.take_screenshot_tool(screen.ScreenshotArgs())
     assert ok and "clipboard" in msg

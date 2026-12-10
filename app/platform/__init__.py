@@ -5,6 +5,7 @@ from typing import Callable, Dict, Optional
 
 from app.platform.base import PlatformAdapter, PlatformCapabilities, PlatformInfo, detect_platform
 from app.platform.fedora_gnome import FedoraGnomeWaylandAdapter
+from app.platform.windows import WindowsAdapter
 
 AdapterFactory = Callable[[PlatformInfo], PlatformAdapter]
 
@@ -48,6 +49,10 @@ def get_platform_adapter(refresh: bool = False) -> PlatformAdapter:
 register_platform_adapter("linux:fedora:gnome:wayland", FedoraGnomeWaylandAdapter)
 register_platform_adapter("linux:gnome:wayland", FedoraGnomeWaylandAdapter)
 register_platform_adapter("linux:gnome", FedoraGnomeWaylandAdapter)
+register_platform_adapter("windows:windows:explorer:win32", WindowsAdapter)
+register_platform_adapter("windows:explorer:win32", WindowsAdapter)
+register_platform_adapter("windows:windows", WindowsAdapter)
+register_platform_adapter("windows", WindowsAdapter)
 
 __all__ = [
     "PlatformAdapter",

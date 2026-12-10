@@ -67,15 +67,12 @@ ai:
       - "groq:openai/gpt-oss-20b"
       - "groq:openai/gpt-oss-120b"
       - "gemini:gemini-3.5-flash-lite"
-      - "openrouter:apodex/apodex-1.1-mini:free"
-    general:                      # longer / thoughtful requests: OpenRouter first, then the others
-      - "openrouter:apodex/apodex-1.1-mini:free"
+    general:                      # longer / thoughtful requests
       - "groq:openai/gpt-oss-120b"
       - "gemini:gemini-3.5-flash-lite"
     research:                     # answering from web results: Gemini first
       - "gemini:gemini-3.5-flash-lite"
       - "groq:openai/gpt-oss-120b"
-      - "openrouter:apodex/apodex-1.1-mini:free"
     vision:                       # reading screenshots and images: Gemini
       - "gemini:gemini-3.5-flash-lite"
       - "openrouter:google/gemma-4-31b-it:free"
@@ -108,7 +105,7 @@ speech:
     stt_threads: 2
   tts:
     engine: "piper"
-    voice: "en_GB-cori-high"
+    voice: "en_GB-cori-medium"   # bundled in the Windows build; cori-high sounds a little richer but renders about 10x slower
     speed: 1.05
 
 browser:
@@ -126,6 +123,17 @@ typing:
 notifications:
   desktop_toasts: false   # true = also send GNOME toast notifications (old behaviour)
 
+clipboard_history:   # "what did I copy earlier": copied text kept on this PC only (Windows); private copies such as passwords are skipped
+  enabled: true
+  max_items: 200
+  max_days: 7
+
+data_guard:   # "how much data have I used", data plans per network and alerts before they run out (Windows)
+  enabled: true
+  check_minutes: 10
+  alert_percents: [80, 100]   # alert once per plan period at each of these
+  spike_mb: 500               # alert when one app uses this much within an hour on a metered or planned network
+
 privacy:
   store_screenshots: false
   cloud_ai: true   # text prompts go to OpenRouter; screenshots only if ai.vision_provider is "auto" or "openrouter"
@@ -133,10 +141,10 @@ privacy:
 
 logging:
   level: "INFO"
-  file: "~/.local/share/kaz-ai/logs/kaz-ai.log"
+  # file: defaults to <data folder>/logs/kaz-ai.log (~/.local/share/kaz-ai on Linux, %LOCALAPPDATA%\KAZ AI on Windows)
 
 memory:
-  db_path: "~/.local/share/kaz-ai/kaz-ai.db"
+  # db_path: defaults to <data folder>/kaz-ai.db
 
 permissions:
   default_level: "safe"
@@ -145,6 +153,9 @@ permissions:
     - "delete_file"
     - "run_shell"
     - "install_package"
+
+tray:   # Windows: KAZ icon in the notification area (talk, type, sleep/wake, settings, quit)
+  enabled: true
 
 remote:
   enabled: true     # phone remote: localhost-only server; reach it from your phone through `tailscale serve` (run `kaz-ai remote`)
@@ -160,7 +171,7 @@ inbox:   # morning inbox triage: rank what needs an answer, draft replies for ap
   min_score_to_draft: 40  # ranked score at or above this gets a draft
   lookback_query: "in:inbox newer_than:2d"
   create_gmail_drafts: false  # true = also create the draft in Gmail via the API; false = local drafts only
-  user_name: "Toluwani"   # sign-off name used in drafts
+  user_name: ""   # sign-off name used in drafts; empty ends them with "Thanks," (set yours in the user config)
 
 watcher:   # deadline and renewal watcher: domains, subscriptions, grants, hackathons, exams
   enabled: true

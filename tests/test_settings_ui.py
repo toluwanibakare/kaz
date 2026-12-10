@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import stat
+import sys
 import pytest
 
 from app.core.settings_store import (
@@ -9,6 +10,11 @@ from app.core.settings_store import (
     load_settings_payload,
     save_settings_payload,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_user_name_env(monkeypatch):
+    monkeypatch.delenv("KAZ_USER_NAME", raising=False)   # a local .env may set it, and it overrides the config
 
 
 def test_load_settings_masks_secrets(tmp_path):
@@ -47,8 +53,8 @@ def test_save_settings_updates_config_and_env_preserving_keys(tmp_path):
     assert "GROQ_API_KEY=old_key_9999" in env_text
     assert "EMAIL_HOST=imap.fastmail.com" in env_text
     assert "GEMINI_API_KEY=AIza_new_5678" in env_text
-    mode = stat.S_IMODE(env_file.stat().st_mode)
-    assert mode == 0o600
+    if sys.platform != "win32":   # Windows has no POSIX permission bits
+        assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
 
 
 @pytest.mark.asyncio

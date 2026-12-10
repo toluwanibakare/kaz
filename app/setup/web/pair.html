@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Pair a phone with KAZ</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.3' cy='.25' r='.9'%3E%3Cstop offset='0' stop-color='%237dd3fc'/%3E%3Cstop offset='.4' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#0a0a0f; --panel:#13131b; --panel2:#181822; --edge:rgba(255,255,255,.09); --edge2:rgba(255,255,255,.16); --fg:#f4f4f8; --muted:#9a9aab; --faint:#6c6c7d; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { background:var(--bg); color:var(--fg); font:15px/1.5 "Segoe UI Variable Text","Segoe UI",-apple-system,"Inter",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  body { min-height:100vh; display:flex; flex-direction:column; }
+  main { flex:1; width:100%; max-width:520px; margin:0 auto; padding:34px 26px 20px; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+  .mark { width:34px; height:34px; border-radius:11px; background:radial-gradient(circle at 30% 25%, #7dd3fc, #38bdf8 38%, #7c3aed 100%); box-shadow:0 6px 24px rgba(56,189,248,.25); flex:none; }
+  .brand b { font-size:15px; letter-spacing:.14em; }
+  h1 { font-size:26px; line-height:1.2; font-weight:650; letter-spacing:-.01em; margin-bottom:8px; }
+  .lede { color:var(--muted); font-size:14px; margin-bottom:24px; }
+  .lede b { color:var(--fg); font-weight:600; }
+  .card { background:var(--panel); border:1px solid var(--edge); border-radius:18px; padding:4px 18px; }
+  .step { display:grid; grid-template-columns:30px 1fr; gap:14px; padding:18px 0; border-top:1px solid var(--edge); }
+  .step:first-child { border-top:none; }
+  .num { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:650; color:var(--muted); border:1px solid var(--edge2); transition:background .2s, color .2s, border-color .2s; }
+  .num svg { width:15px; height:15px; display:none; }
+  .step.done .num { color:#04131c; background:var(--ok); border-color:transparent; }
+  .step.done .num span { display:none; } .step.done .num svg { display:block; }
+  .step.locked { opacity:.45; }
+  .step h3 { font-size:14.5px; font-weight:600; margin:2px 0 3px; }
+  .what { color:var(--muted); font-size:13.5px; }
+  .what b { color:var(--fg); font-weight:600; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
+  .row:empty { display:none; }
+  .status { margin-top:10px; font-size:13px; display:none; }
+  .status.show { display:block; }
+  .status.ok { color:var(--ok); } .status.warn { color:var(--warn); } .status.err { color:var(--err); }
+  .btn { height:36px; padding:0 15px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font:inherit; font-size:13.5px; font-weight:600; border-radius:9999px; cursor:pointer; border:1px solid var(--edge2); background:var(--panel2); color:var(--fg); text-decoration:none; transition:background .15s, opacity .15s, transform .08s; }
+  .btn:hover { background:#20202c; }
+  .btn:active { transform:scale(.985); }
+  .btn:disabled { opacity:.55; cursor:default; transform:none; }
+  .btn:focus-visible, .linkbtn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .btn.primary { color:#04131c; border-color:transparent; background:linear-gradient(135deg,#7dd3fc,#38bdf8); }
+  .btn.primary:hover { background:linear-gradient(135deg,#a5e2fd,#5cc8f9); }
+  .btn.big { height:46px; padding:0 22px; font-size:14.5px; }
+  .linkbtn { font:inherit; font-size:13px; color:var(--accent); background:none; border:none; cursor:pointer; padding:2px 0; border-radius:4px; }
+  .linkbtn:hover { text-decoration:underline; }
+  .spin { width:14px; height:14px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .qr { margin-top:14px; display:flex; flex-direction:column; align-items:center; gap:10px; padding:18px; background:var(--panel2); border:1px solid var(--edge); border-radius:16px; animation:rise .25s ease-out; }
+  .qr img { width:220px; height:220px; border-radius:12px; image-rendering:pixelated; background:#fff; }
+  .qr p { color:var(--faint); font-size:12.5px; text-align:center; max-width:300px; }
+  .code { margin-top:12px; display:flex; align-items:baseline; gap:14px; animation:rise .25s ease-out; }
+  .code b { font:650 30px/1 ui-monospace,"Cascadia Mono",Consolas,monospace; letter-spacing:.18em; }
+  .code span { color:var(--faint); font-size:12.5px; }
+  @keyframes rise { from { opacity:0; transform:translateY(4px); } }
+  [hidden] { display:none !important; }
+  .banner { display:none; align-items:center; gap:12px; padding:13px 16px; margin-bottom:18px; border-radius:14px; font-size:13.5px; border:1px solid color-mix(in srgb,var(--warn) 35%,transparent); background:color-mix(in srgb,var(--warn) 7%,var(--bg)); }
+  .banner.show { display:flex; }
+  .banner.err { border-color:color-mix(in srgb,var(--err) 40%,transparent); background:color-mix(in srgb,var(--err) 8%,var(--bg)); }
+  .banner span { flex:1; }
+  footer { position:sticky; bottom:0; background:linear-gradient(to bottom, transparent, var(--bg) 26%); padding:22px 26px 22px; }
+  .actions { max-width:520px; margin:0 auto; display:flex; justify-content:flex-end; }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } .spin { animation:spin 1.5s linear infinite !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><div class="mark" aria-hidden="true"></div><b>KAZ</b></div>
+  <h1>Pair a phone</h1>
+  <p class="lede">Talk to KAZ from your phone, wherever you are. It connects through <b>Tailscale</b>, your own private network, so KAZ is never on the open internet.</p>
+
+  <div class="banner" id="banner" role="status"><span id="bannertext"></span><button class="btn" id="startkaz" type="button" hidden>Start KAZ</button></div>
+
+  <div class="card">
+    <div class="step" id="s1">
+      <div class="num"><span>1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
+      <div><h3>Tailscale on this PC</h3><p class="what" id="s1what">Checking...</p><div class="row" id="s1row"></div><div class="status" id="s1status"></div></div>
+    </div>
+    <div class="step locked" id="s2">
+      <div class="num"><span>2</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
+      <div><h3>Phone access</h3><p class="what" id="s2what">Lets your phone reach KAZ over Tailscale.</p><div class="row" id="s2row"></div><div class="status" id="s2status"></div></div>
+    </div>
+    <div class="step locked" id="s3">
+      <div class="num"><span>3</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
+      <div><h3>Your phone</h3>
+        <p class="what">Install Tailscale on your phone and sign in with the <b>same account</b>. Then scan the code with your camera.</p>
+        <div class="row" id="s3row"></div>
+        <div class="qr" id="qr" hidden><img id="qrimg" alt="QR code that opens KAZ on your phone"><p>Anyone who scans this can use KAZ from your Tailscale network. Keep it private.</p></div>
+        <p class="what" id="codeask" style="margin-top:14px" hidden>KAZ already on your home screen? <button class="linkbtn" id="getcode" type="button">Get a 6-digit code</button></p>
+        <div class="code" id="code" hidden><b id="codeval"></b><span id="codeleft"></span></div>
+        <div class="status" id="s3status"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer><div class="actions"><button class="btn big" id="close" type="button">Close</button></div></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const token = (location.hash.match(/[#&]t=([\w-]+)/) || [])[1] || "";
+history.replaceState(null, "", location.pathname);   // keep the token out of the visible address
+let state = null, busyCount = 0, codeTimer = null;
+const pending = {};   // action path -> idempotency key, kept for a retry after a network failure
+
+async function api(path, body, headers) {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Setup-Token": token,
+    "Content-Type": "application/json", ...(headers || {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || "HTTP " + r.status), { status: r.status });
+  return data;
+}
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
+  (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.label = btn.textContent; btn.replaceChildren(Object.assign(document.createElement("span"), { className: "spin" }), label); }
+  else if (btn.dataset.label) btn.textContent = btn.dataset.label;
+}
+async function act(path, btn, label) {
+  if (btn.disabled) return null;
+  pending[path] = pending[path] || uuid();
+  busy(btn, true, label); busyCount++;
+  try { const r = await api(path, {}, { "Idempotency-Key": pending[path] }); delete pending[path]; return r; }
+  catch (e) { if (e.status) delete pending[path]; throw e; }
+  finally { busyCount--; busy(btn, false); }
+}
+function setStatus(id, text, kind) { const s = $(id); s.textContent = text || ""; s.className = "status" + (text ? " show " + kind : ""); }
+function button(text, opts) {
+  const b = document.createElement(opts.href ? "a" : "button");
+  b.className = "btn" + (opts.primary ? " primary" : ""); b.textContent = text;
+  if (opts.href) Object.assign(b, { href: opts.href, target: "_blank", rel: "noopener noreferrer" });
+  else { b.type = "button"; b.onclick = opts.onclick; }
+  return b;
+}
+function step(n, done, locked, what, buttons) {
+  $("s" + n).classList.toggle("done", done); $("s" + n).classList.toggle("locked", locked);
+  if (what !== undefined) $("s" + n + "what").replaceChildren(...[].concat(what));
+  if (buttons !== undefined) $("s" + n + "row").replaceChildren(...buttons);
+}
+function bold(text) { return Object.assign(document.createElement("b"), { textContent: text }); }
+
+async function openTailscale(e) {
+  try { const r = await act("/api/phone/tailscale", e.currentTarget, "Opening");
+        setStatus("s1status", r && r.ok ? "Tailscale is open. Use its icon near the clock to sign in or connect." : "Couldn't find the Tailscale app.", r && r.ok ? "ok" : "err"); }
+  catch (err) { setStatus("s1status", err.status ? err.message : "Couldn't reach the pairing service.", "err"); }
+}
+async function turnOn(e) {
+  setStatus("s2status", "If Windows asks for permission, choose Yes.", "warn");
+  try {
+    const r = await act("/api/phone/serve", e.currentTarget, "Turning on");
+    if (!r) return;
+    if (r.status === "ok") setStatus("s2status", "");
+    else if (r.status === "approve") { state.approve = r.url; setStatus("s2status", "Tailscale needs you to allow HTTPS for your network once. Allow it, then press Turn on again.", "warn"); }
+    else if (r.status === "cancelled") setStatus("s2status", "Windows permission was declined, so phone access is still off.", "err");
+    else setStatus("s2status", "Couldn't turn it on" + (r.detail ? ": " + r.detail : "."), "err");
+    await refresh();
+  } catch (err) { setStatus("s2status", err.status ? err.message : "Couldn't reach the pairing service. Press Turn on again.", "err"); }
+}
+
+function render() {
+  const s = state, ts = s.tailscale === "running";
+  if (s.tailscale === "missing") step(1, false, false, "Tailscale isn't installed. Install it, sign in, and this page notices on its own.",
+    [button("Download Tailscale", { primary: true, href: "https://tailscale.com/download/windows" })]);
+  else if (!ts) step(1, false, false, s.tailscale === "signin" ? "Tailscale is installed. Sign in to it to continue." : "Tailscale is installed but not connected.",
+    [button("Open Tailscale", { primary: true, onclick: openTailscale })]);
+  else { step(1, true, false, ["Connected as ", bold(s.host), "."], []); setStatus("s1status", ""); }
+
+  if (!ts) step(2, false, true, "Lets your phone reach KAZ over Tailscale.", []);
+  else if (s.serving) { step(2, true, false, "On, and only your own Tailscale devices can reach it.", []); state.approve = null; }
+  else step(2, false, false, "Lets your phone reach KAZ over Tailscale. You only do this once.",
+    [button("Turn on", { primary: true, onclick: turnOn }), ...(s.approve ? [button("Allow in Tailscale", { href: s.approve })] : [])]);
+
+  const ready = !!s.link;
+  step(3, false, !ready, undefined, ready && $("qr").hidden ? [button("Show QR code", { primary: true, onclick: () => { $("qr").hidden = false; step(3, false, false, undefined, []); } })] : undefined);
+  if (!ready) { $("qr").hidden = true; $("s3row").replaceChildren(); }
+  else $("qrimg").src = "data:image/svg+xml;base64," + btoa(s.qr);
+  $("codeask").hidden = !ready;
+
+  if (!s.remote_enabled) banner("The phone remote is turned off in your KAZ settings (remote.enabled), so your phone can't connect.", { err: true });
+  else if (!s.kaz_running) banner("KAZ isn't running, so your phone won't reach it yet.", { start: true });
+  else banner("");
+}
+function banner(text, opts) {
+  $("bannertext").textContent = text; $("banner").className = "banner" + (text ? " show" : "") + (opts && opts.err ? " err" : "");
+  $("startkaz").hidden = !(opts && opts.start);
+}
+
+async function refresh() {
+  try {
+    const prev = state, next = await api("/api/phone");
+    next.approve = prev && prev.approve;
+    if (JSON.stringify(next) !== JSON.stringify(prev)) { state = next; render(); }   // re-render only on change, so focus stays put
+    return true;
+  }
+  catch (e) { banner(e.status === 403 ? "This pairing link has expired. Open Pair a phone again from the KAZ tray icon." : "Couldn't reach the pairing service.", { err: true }); return e.status !== 403; }
+}
+async function poll() {
+  const alive = busyCount || document.hidden ? true : await refresh();
+  if (alive) setTimeout(poll, 3000);
+}
+
+$("getcode").onclick = async (e) => {
+  try {
+    const r = await act("/api/phone/code", e.currentTarget, "Getting code");
+    if (!r) return;
+    setStatus("s3status", "");
+    $("codeval").textContent = r.code; $("code").hidden = false;
+    const end = Date.now() + r.expires_in * 1000;
+    clearInterval(codeTimer);
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      $("codeleft").textContent = left ? `Enter it in the app. Works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.` : "Expired. Get a new one.";
+      if (!left) { clearInterval(codeTimer); $("codeval").textContent = "------"; }
+    };
+    tick(); codeTimer = setInterval(tick, 1000);
+  } catch (err) { setStatus("s3status", err.status ? err.message : "Couldn't reach the pairing service.", "err"); }
+};
+$("startkaz").onclick = async () => {
+  busy($("startkaz"), true, "Starting"); busyCount++;
+  try { const r = await api("/api/restart", {}); if (!r.ok) banner("KAZ didn't start. Try kaz-ai start --daemon.", { err: true }); await refresh(); }
+  catch (_) { banner("Couldn't start KAZ.", { err: true }); }
+  finally { busyCount--; busy($("startkaz"), false); }
+};
+$("close").onclick = () => window.close();
+poll();
+</script>
+</body>
+</html>

@@ -76,6 +76,17 @@ async def test_screen_assist_manual_needs_image():
     assert await assist.context_for("What is on the screen?") == ""
 
 
+def _test_png(path):
+    """A 320x240 test image via ffmpeg, else Pillow (screen.py works with either)."""
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+                        "-i", "testsrc=size=320x240:duration=0.1", "-frames:v", "1", str(path)],
+                       check=True, timeout=30)
+    else:
+        Image = pytest.importorskip("PIL.Image")
+        Image.new("RGB", (320, 240), (40, 120, 200)).save(path)
+
+
 class FakeRouter:
     def __init__(self, reply="The table shows Referrals at $5 per lead."):
         self.reply = reply
@@ -89,9 +100,7 @@ class FakeRouter:
 @pytest.mark.asyncio
 async def test_screen_assist_smart_describes(tmp_path, monkeypatch):
     img = tmp_path / "shot.png"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-                    "-i", "testsrc=size=320x240:duration=0.1", "-frames:v", "1", str(img)],
-                   check=True, timeout=30)
+    _test_png(img)
     router = FakeRouter()
     assist = ScreenAssist(mode="smart", router=router)
     monkeypatch.setattr("app.copilot.screen.capture_screenshot", lambda: img)
@@ -111,12 +120,8 @@ async def test_screen_assist_smart_skips_plain_questions(monkeypatch):
 
 
 def test_capture_area_crops(tmp_path, monkeypatch):
-    if not shutil.which("ffmpeg"):
-        pytest.skip("ffmpeg not available")
     img = tmp_path / "shot.png"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-                    "-i", "testsrc=size=320x240:duration=0.1", "-frames:v", "1", str(img)],
-                   check=True, timeout=30)
+    _test_png(img)
     monkeypatch.setattr("app.copilot.screen.capture_screenshot", lambda: img)
     cropped = capture_area((10, 10, 100, 80))
     assert cropped is not None and cropped.exists() and cropped.stat().st_size > 0

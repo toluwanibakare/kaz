@@ -22,3 +22,6 @@ ui/node_modules/
 *.db
 *.sqlite
 *.log
+
+# Default Piper voice fetched by scripts/build_windows.ps1 for the Windows build
+assets/voices/

@@ -15,11 +15,31 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional, Set
 
+IS_WINDOWS = sys.platform == "win32"
+
+def _battery_windows() -> tuple[int, str]:
+    import ctypes
+
+    class SYSTEM_POWER_STATUS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+
+    s = SYSTEM_POWER_STATUS()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) or s.BatteryFlag & 128 or s.BatteryLifePercent == 255:
+        return 100, "Full"  # no battery (desktop) or unknown: same default as the Linux path
+    cap, plugged = s.BatteryLifePercent, s.ACLineStatus == 1
+    stat = "Discharging" if not plugged else ("Full" if cap >= 100 else "Charging")
+    return cap, stat
+
 def get_battery_info() -> tuple[int, str]:
     """Returns (capacity_percent, status_str e.g. 'Charging', 'Discharging', 'Full')."""
+    if IS_WINDOWS:
+        return _battery_windows()
     try:
         cap_file = list(Path("/sys/class/power_supply").glob("BAT*/capacity"))
         stat_file = list(Path("/sys/class/power_supply").glob("BAT*/status"))
@@ -63,6 +83,16 @@ def get_connected_usb_devices() -> dict[str, str]:
 
 def get_network_state() -> str:
     """Returns 'online' or 'offline'."""
+    if IS_WINDOWS:
+        # The OS's own connectivity verdict (the taskbar network icon), steadier than one 2s probe.
+        try:
+            import comtypes
+            import comtypes.client
+            comtypes.CoInitialize()
+            nlm = comtypes.client.CreateObject("{DCB00C01-570F-4A9B-8D69-199FDBA5723B}")  # NetworkListManager
+            return "online" if nlm.IsConnectedToInternet else "offline"
+        except Exception:
+            pass  # fall through to the socket probe
     if shutil.which("nmcli"):
         try:
             out = subprocess.check_output(["nmcli", "networking", "connectivity"], text=True, timeout=3).strip().lower()
@@ -83,6 +113,16 @@ def get_network_state() -> str:
 
 def get_idle_seconds() -> int:
     """Returns user idle time in seconds."""
+    if IS_WINDOWS:
+        import ctypes
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_ulong)]
+
+        info = LASTINPUTINFO(cbSize=ctypes.sizeof(LASTINPUTINFO))
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return 0
+        return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) // 1000
     if shutil.which("xprintidle"):
         try:
             out = subprocess.check_output(["xprintidle"], text=True).strip()

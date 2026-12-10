@@ -1,21 +1,36 @@
-"""Best-effort bridge to the Electron HUD (ui/) over a unix socket.
+"""Best-effort bridge to the Electron HUD (ui/) over a unix socket (named pipe on Windows).
 
 Protocol: newline-delimited JSON, see ui/main.js. Every call is non-fatal: if the HUD
 isn't running, send() returns False and callers fall back to the old behaviour.
 """
 from __future__ import annotations
 import json
-import os
 import socket
 
-SOCK_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "kaz-ui.sock")
+from app.core.ipc import IS_WINDOWS, ipc_path, open_pipe
+
+SOCK_PATH = ipc_path("kaz-ui")
 
 def send(event: dict) -> bool:
+    data = (json.dumps(event) + "\n").encode()
+    if IS_WINDOWS:
+        try:
+            with open_pipe(SOCK_PATH, "wb", 0.2) as f:
+                f.write(data)
+                # Closing right after the write could drop the message on a busy CPU (the HUD never read it,
+                # measured 4 losses in 20 bursts of 50); FlushFileBuffers returns once the HUD has read it.
+                import ctypes, msvcrt
+                ctypes.windll.kernel32.FlushFileBuffers(msvcrt.get_osfhandle(f.fileno()))
+            return True
+        except OSError:
+            return False
+    if not hasattr(socket, "AF_UNIX"):
+        return False
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(0.2)
             s.connect(SOCK_PATH)
-            s.sendall((json.dumps(event) + "\n").encode())
+            s.sendall(data)
         return True
     except OSError:
         return False
@@ -36,11 +51,33 @@ def send_sound(name: str) -> bool:
     return send({"type": "sound", "name": name})
 
 _level_sock: socket.socket | None = None
+_level_pipe = None
+
+def _send_level_pipe(msg: bytes) -> bool:
+    global _level_pipe
+    for _ in (0, 1):
+        try:
+            if _level_pipe is None:
+                _level_pipe = open_pipe(SOCK_PATH, "wb", 0.05)
+            _level_pipe.write(msg)
+            return True
+        except OSError:
+            try:
+                if _level_pipe:
+                    _level_pipe.close()
+            except OSError:
+                pass
+            _level_pipe = None  # stale pipe (HUD restarted) or no HUD: reconnect once
+    return False
 
 def send_level(level: float) -> bool:
     """High-rate (~30/s) loudness updates: keep one connection open instead of reconnecting for every message."""
-    global _level_sock
     msg = (json.dumps({"type": "level", "v": round(max(0.0, min(1.0, level)), 3)}) + "\n").encode()
+    if IS_WINDOWS:
+        return _send_level_pipe(msg)
+    if not hasattr(socket, "AF_UNIX"):
+        return False
+    global _level_sock
     for _ in (0, 1):
         try:
             if _level_sock is None:

@@ -19,7 +19,7 @@ class SkillRegistry:
         self.skills["desktop"] = Skill(
             name="desktop",
             description="Control local desktop applications, volume, and clipboard",
-            tool_names=["open_application", "close_application", "set_volume", "media_control", "get_clipboard", "set_clipboard"]
+            tool_names=["open_application", "close_application", "set_volume", "media_control", "get_clipboard", "set_clipboard", "clipboard_history", "data_usage"]
         )
         self.skills["browser"] = Skill(
             name="browser",
@@ -129,7 +129,7 @@ class SkillRegistry:
             active_tools.update(self.skills["tasks"].tool_names)
         if any(w in intent_low for w in ("note", "journal", "remember", "save", "plan")):
             active_tools.update(self.skills["notes"].tool_names)
-        if any(w in intent_low for w in ("open", "app", "application", "volume", "copy", "clipboard")):
+        if any(w in intent_low for w in ("open", "app", "application", "volume", "copy", "copied", "paste", "clipboard", "data", "metered")):
             active_tools.update(self.skills["desktop"].tool_names)
         if any(w in intent_low for w in ("search", "web", "google", "youtube", "url", "link", "who is", "who was", "what is", "when did", "news", "latest")):
             active_tools.update(self.skills["browser"].tool_names)
