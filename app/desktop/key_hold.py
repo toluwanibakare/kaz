@@ -12,6 +12,7 @@ needed for `ydotool`'s key-sending, already relied on elsewhere in this project)
 from __future__ import annotations
 import asyncio
 import logging
+import sys
 import time
 from typing import Awaitable, Callable
 
@@ -62,9 +63,39 @@ async def _watch_device(dev, on_release: Callable[[], Awaitable[None]]):
     except Exception:
         log.exception("Hold-to-ask listener on %s stopped unexpectedly", dev.path)
 
+_VK_RCONTROL, _VK_LBUTTON = 0xA3, 0x01
+
+async def _watch_windows(on_release: Callable[[], Awaitable[None]], key_down=None, poll_s: float = 0.02):
+    """Windows has no evdev: poll GetAsyncKeyState for Right Ctrl and the left mouse button, nothing else.
+    Fires only if the mouse button went down during the hold (the drag-select gesture), so ordinary Right Ctrl
+    shortcuts never trigger the simulated Ctrl+C that grabs the selection."""
+    if key_down is None:
+        import ctypes
+        state = ctypes.windll.user32.GetAsyncKeyState
+        key_down = lambda vk: bool(state(vk) & 0x8000)
+    down_at: float | None = None
+    dragged = False
+    while True:
+        await asyncio.sleep(poll_s)
+        if key_down(_VK_RCONTROL):
+            if down_at is None:
+                down_at, dragged = time.monotonic(), False
+            dragged = dragged or key_down(_VK_LBUTTON)
+        elif down_at is not None:
+            if dragged and held_long_enough(down_at, time.monotonic()):
+                try:
+                    await on_release()
+                except Exception:
+                    log.exception("hold-to-ask handler failed")
+            down_at = None
+
 async def watch_hold_key(on_release: Callable[[], Awaitable[None]]):
     """Runs forever (one task per real keyboard device found). Best-effort: a missing `evdev` install, or no
     readable keyboard device, just means this feature is silently unavailable — never crashes the daemon."""
+    if sys.platform == "win32":
+        log.info("Hold-to-ask listening: hold Right Ctrl, drag-select, release")
+        await _watch_windows(on_release)
+        return
     try:
         import evdev  # noqa: F401
     except ImportError:

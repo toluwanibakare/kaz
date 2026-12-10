@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import subprocess
+import sys
 import logging
 from pydantic import BaseModel, Field
 from app.audio.microphone import Microphone
@@ -16,7 +17,8 @@ class DictateArgs(BaseModel):
 
 async def dictate_and_type(args: DictateArgs | None = None) -> tuple[bool, str]:
     duration = args.duration if args else 7
-    wav_path = "/tmp/kaz-ai-dictation.wav"
+    from app.audio.microphone import _default_wav_path
+    wav_path = _default_wav_path("kaz-ai-dictation.wav")  # /tmp on Linux, %TEMP% on Windows
 
     mic = Microphone()
     ok, msg = await mic.check_available()
@@ -40,7 +42,13 @@ async def dictate_and_type(args: DictateArgs | None = None) -> tuple[bool, str]:
 
     # Simulate Paste into active text field
     pasted = False
-    if shutil.which("ydotool"):
+    if sys.platform == "win32":
+        import ctypes
+        keybd = ctypes.windll.user32.keybd_event
+        for vk, flags in ((0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2)):  # Ctrl down, V down, V up, Ctrl up
+            keybd(vk, 0, flags, 0)
+        pasted = True
+    elif shutil.which("ydotool"):
         try:
             # ydotool key ctrl+v
             subprocess.run(["ydotool", "key", "29:1", "47:1", "47:0", "29:0"], timeout=2)

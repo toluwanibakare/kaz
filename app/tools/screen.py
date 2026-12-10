@@ -5,6 +5,7 @@ import base64
 import io
 import os
 import shutil
+import sys
 import time
 from pathlib import Path
 from pydantic import BaseModel, Field
@@ -18,6 +19,9 @@ class ReadScreenArgs(BaseModel):
 
 async def take_screenshot_tool(args: ScreenshotArgs):
     mode = (args.mode or "screen").lower()
+    if sys.platform == "win32":
+        from app.desktop import screenshot_windows
+        return await asyncio.to_thread(screenshot_windows.take, mode)
     if any(k in mode for k in ("area", "region", "select", "window", "part", "crop")):
         ok, msg = press_print_screen()
         return ok, "Select the area you want and it will be copied to your clipboard." if ok else msg
@@ -71,9 +75,10 @@ async def _ocr_lines(path: str) -> list[dict]:
     """Text lines on screen, top to bottom, via a short-lived helper process. [] if OCR is unavailable or fails."""
     import json
     import sys
+    from app.core.launch import module_command
     from app.desktop.screenshot import PROJECT_ROOT
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "app.desktop.ocr_helper", path, cwd=str(PROJECT_ROOT),
+        *module_command("app.desktop.ocr_helper", path), cwd=str(PROJECT_ROOT),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=45)

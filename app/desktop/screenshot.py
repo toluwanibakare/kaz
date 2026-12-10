@@ -14,13 +14,21 @@ import sys
 import tempfile
 from pathlib import Path
 
+from app.core.launch import module_command
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SCREENSHOT_DIR = Path.home() / "Pictures" / "Screenshots"
 
 async def capture_screen() -> tuple[bool, str]:
     """Capture the whole screen. Returns (ok, path_or_error). The file is a fresh PNG in a temp dir."""
+    if sys.platform == "win32":   # the portal helper needs PyGObject (Linux only); Windows grabs with mss
+        from app.platform.windows import grab_screen_png
+        try:
+            return True, await asyncio.to_thread(grab_screen_png)
+        except Exception as e:
+            return False, f"Screen capture failed: {e}"
     proc = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "app.desktop.portal_screenshot", cwd=str(PROJECT_ROOT),
+        *module_command("app.desktop.portal_screenshot"), cwd=str(PROJECT_ROOT),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)

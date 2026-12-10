@@ -37,7 +37,7 @@ def _topic(message: Message) -> str:
     return subject if subject else "your email"
 
 
-def draft_reply(ranked: RankedMessage, user_name: str = "Toluwani") -> Draft | None:
+def draft_reply(ranked: RankedMessage, user_name: str = "") -> Draft | None:
     """Build a reply draft for a message that needs one, else None.
 
     Newsletters and automated notices never get a draft. The body keeps to
@@ -68,7 +68,7 @@ def draft_reply(ranked: RankedMessage, user_name: str = "Toluwani") -> Draft | N
     body = (
         f"{openings.get(ranked.category, openings['general'])}\n\n"
         f"{closings.get(ranked.category, closings['general'])}\n\n"
-        f"Thanks,\n{user_name}"
+        "Thanks," + (f"\n{user_name}" if user_name else "")   # no name set: the sender signs it
     )
     assert "\u2014" not in body, "draft must not contain an em dash"
     return Draft(

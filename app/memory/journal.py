@@ -6,8 +6,10 @@ from pathlib import Path
 from pydantic import BaseModel
 from typing import Optional
 
+from app.core.config import DATA_DIR
+
 def _get_journal_dir() -> Path:
-    d = Path.home() / ".local" / "share" / "kaz-ai" / "journals"
+    d = DATA_DIR / "journals"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

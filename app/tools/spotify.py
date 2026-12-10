@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import urllib.parse
 import httpx
@@ -106,8 +107,17 @@ async def _search(client: httpx.AsyncClient, token: str, query: str):
         return a["uri"], f"{a['name']} by {a['artists'][0]['name']}", None
     return None
 
+def _open_uri_windows(uri: str) -> bool:
+    """Hand a spotify: URI to the installed Spotify app (Windows has no MPRIS to drive or verify it)."""
+    try:
+        os.startfile(uri)
+        return True
+    except OSError:
+        return False
+
 async def play_spotify(args: PlaySpotifyArgs):
     query = args.song.strip()
+    windows = sys.platform == "win32"
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
             token = await _access_token(client)
@@ -115,7 +125,9 @@ async def play_spotify(args: PlaySpotifyArgs):
             return False, f"I couldn't reach Spotify's API: {e}"
         if not token:
             # No API credentials: open the Spotify desktop app on its own search page (never the web player).
-            if await _ensure_spotify_running():
+            if windows:
+                _open_uri_windows(f"spotify:search:{urllib.parse.quote(query)}")
+            elif await _ensure_spotify_running():
                 await _gdbus("call", "--session", "--dest", MPRIS_NAME, "--object-path", MPRIS_PATH,
                              "--method", f"{PLAYER_IFACE}.OpenUri", f"spotify:search:{urllib.parse.quote(query)}")
             return False, (f"I opened {query} in the Spotify app, but I can't start playback yet. "
@@ -127,6 +139,11 @@ async def play_spotify(args: PlaySpotifyArgs):
     if not hit:
         return False, f"I couldn't find {query} on Spotify."
     uri, label, track_id = hit
+
+    if windows:
+        if not _open_uri_windows(uri):
+            return False, "Spotify doesn't seem to be installed on this PC."
+        return True, f"I opened {label} in Spotify. I can't confirm playback on Windows, so press play if it hasn't started."
 
     if not await _ensure_spotify_running():
         return False, "I couldn't start Spotify."

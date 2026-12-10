@@ -20,16 +20,18 @@ dependencies = [
     "python-dateutil>=2.8",
     "numpy>=1.26",
     "onnxruntime>=1.17",
-    "evdev-binary>=1.7",
+    "evdev-binary>=1.7; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
-stt = ["faster-whisper", "openai-whisper", "sounddevice"]
+stt = ["faster-whisper", "av<19", "openai-whisper", "sounddevice"]  # av 19 dropped the metadata_errors arg faster-whisper 1.2.1 passes
 tts = ["piper-tts"]
 vision = ["pillow", "rapidocr-onnxruntime", "beautifulsoup4"]
 remote = ["pywebpush", "cryptography"]
-ui = ["PyGObject"]
+ui = ["PyGObject; sys_platform == 'linux'"]
+windows = ["pywin32", "pycaw", "mss", "win10toast", "PyAudioWPatch"]
 dev = ["pytest", "pytest-asyncio", "ruff", "mypy"]
+build = ["pyinstaller>=6.10"]  # Windows build (scripts/build_windows.ps1)
 
 [project.scripts]
 kaz-ai = "app.main:main"

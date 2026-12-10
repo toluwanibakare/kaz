@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>KAZ Settings</title>
+<style>
+  :root {
+    --bg:#0b0d12; --panel:rgba(255,255,255,.06); --edge:rgba(255,255,255,.12);
+    --fg:#f3f6fb; --muted:#8f9ab0; --accent:#5cc8ff; --ok:#4ce0b3; --err:#ff7272;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    min-height:100dvh; background:var(--bg); color:var(--fg);
+    font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;
+    padding:20px 16px 80px;
+  }
+  .wrap { max-width:840px; margin:0 auto; }
+  header {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding-bottom:16px; border-bottom:1px solid var(--edge); margin-bottom:20px;
+  }
+  header h1 { font-size:20px; font-weight:650; }
+  header p { color:var(--muted); font-size:13px; }
+  .back {
+    color:var(--fg); text-decoration:none; border:1px solid var(--edge);
+    background:var(--panel); padding:8px 14px; border-radius:9999px; font-size:13px;
+  }
+  .grid { display:grid; gap:16px; }
+  section {
+    background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:18px;
+  }
+  section h2 { font-size:15px; font-weight:650; color:var(--accent); margin-bottom:12px; }
+  .fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:14px; }
+  label.field { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted); }
+  input[type="text"], input[type="number"], input[type="password"], select {
+    width:100%; height:42px; padding:0 12px; border-radius:10px;
+    border:1px solid var(--edge); background:rgba(0,0,0,.35); color:var(--fg); font:inherit; outline:none;
+  }
+  input:focus, select:focus { border-color:var(--accent); }
+  input[type="password"] {
+    font-size:20px; letter-spacing:.22em;
+  }
+  .pw-wrap { position:relative; display:flex; align-items:center; }
+  .pw-wrap input { padding-right:44px; }
+  .eye-btn {
+    position:absolute; right:6px; width:34px; height:34px; border-radius:8px;
+    border:none; background:transparent; color:var(--muted); cursor:pointer;
+    display:grid; place-items:center;
+  }
+  .eye-btn:hover { color:var(--fg); background:rgba(255,255,255,.08); }
+  .hint { font-size:11px; color:var(--ok); }
+  .check {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:10px 12px; border-radius:10px; border:1px solid var(--edge); background:rgba(0,0,0,.22);
+    font-size:14px; color:var(--fg);
+  }
+  .check input { width:18px; height:18px; accent-color:var(--accent); }
+  .bar {
+    position:fixed; left:0; right:0; bottom:0; padding:12px 16px;
+    background:rgba(11,13,18,.92); backdrop-filter:blur(12px);
+    border-top:1px solid var(--edge); display:flex; align-items:center; justify-content:center; gap:14px;
+  }
+  .save-btn {
+    height:42px; padding:0 24px; border-radius:9999px; border:none; cursor:pointer;
+    background:var(--accent); color:#06121a; font-weight:650; font-size:14px;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  .save-btn:disabled { opacity:.6; cursor:not-allowed; }
+  .spin {
+    width:14px; height:14px; border:2px solid rgba(6,18,26,.25); border-top-color:#06121a;
+    border-radius:50%; animation:sp .7s linear infinite; display:none;
+  }
+  .save-btn.loading .spin { display:inline-block; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #status { font-size:13px; color:var(--muted); }
+  #status.ok { color:var(--ok); }
+  #status.err { color:var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>KAZ AI Settings</h1>
+      <p>Configure your persona, API keys, Interview Copilot, Email/Calendar sync, and Wake Word.</p>
+    </div>
+    <a class="back" id="backLink" href="/">Back to Remote</a>
+  </header>
+
+  <div class="grid">
+    <section>
+      <h2>Identity &amp; General</h2>
+      <div class="fields">
+        <label class="field">What KAZ calls you<input type="text" data-cfg="assistant.user_name" placeholder="Boss"></label>
+        <label class="field">City (optional override)<input type="text" data-cfg="location.city" placeholder="Auto-detect"></label>
+        <label class="field">Country (optional override)<input type="text" data-cfg="location.country" placeholder="Auto-detect"></label>
+        <label class="field">Global Hotkey<input type="text" data-cfg="hotkey.key" placeholder="Super+Space"></label>
+        <label class="field">Default Browser<input type="text" data-cfg="browser.default" placeholder="brave-browser"></label>
+      </div>
+      <div class="fields" style="margin-top:12px;">
+        <label class="check"><span>Speak replies to typed messages</span><input type="checkbox" data-cfg="typing.speak_replies"></label>
+        <label class="check"><span>GNOME desktop toast notifications</span><input type="checkbox" data-cfg="notifications.desktop_toasts"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>AI &amp; Privacy</h2>
+      <div class="fields">
+        <label class="field">Vision Provider
+          <select data-cfg="ai.vision_provider">
+            <option value="auto">auto (Cloud first, local fallback)</option>
+            <option value="local">local (Screenshots never leave PC)</option>
+          </select>
+        </label>
+        <label class="field">Local Ollama Host<input type="text" data-cfg="ai.host" placeholder="http://127.0.0.1:11434"></label>
+      </div>
+      <div class="fields" style="margin-top:12px;">
+        <label class="check"><span>Allow Cloud AI routing</span><input type="checkbox" data-cfg="privacy.cloud_ai"></label>
+        <label class="check"><span>Google Search grounding (Gemini)</span><input type="checkbox" data-cfg="ai.gemini_grounding"></label>
+        <label class="check"><span>Store conversation history</span><input type="checkbox" data-cfg="privacy.store_conversations"></label>
+        <label class="check"><span>Store screenshots on disk</span><input type="checkbox" data-cfg="privacy.store_screenshots"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>API Keys (.env)</h2>
+      <div class="fields">
+        <label class="field">GROQ_API_KEY <span class="hint" data-hint="GROQ_API_KEY"></span><div class="pw-wrap"><input type="password" data-secret="GROQ_API_KEY" placeholder="Leave blank to keep current"></div></label>
+        <label class="field">GEMINI_API_KEY <span class="hint" data-hint="GEMINI_API_KEY"></span><div class="pw-wrap"><input type="password" data-secret="GEMINI_API_KEY" placeholder="Leave blank to keep current"></div></label>
+        <label class="field">OPENROUTER_API_KEY <span class="hint" data-hint="OPENROUTER_API_KEY"></span><div class="pw-wrap"><input type="password" data-secret="OPENROUTER_API_KEY" placeholder="Leave blank to keep current"></div></label>
+        <label class="field">SPOTIFY_CLIENT_ID <span class="hint" data-hint="SPOTIFY_CLIENT_ID"></span><div class="pw-wrap"><input type="password" data-secret="SPOTIFY_CLIENT_ID" placeholder="Leave blank to keep current"></div></label>
+        <label class="field">SPOTIFY_CLIENT_SECRET <span class="hint" data-hint="SPOTIFY_CLIENT_SECRET"></span><div class="pw-wrap"><input type="password" data-secret="SPOTIFY_CLIENT_SECRET" placeholder="Leave blank to keep current"></div></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Speech &amp; Wake Word</h2>
+      <div class="fields">
+        <label class="field">STT Provider
+          <select data-cfg="speech.stt.provider">
+            <option value="groq">groq (Fast cloud Whisper, local fallback)</option>
+            <option value="local">local (Offline faster-whisper)</option>
+          </select>
+        </label>
+        <label class="field">Local Whisper Model<input type="text" data-cfg="speech.stt.model" placeholder="base.en"></label>
+        <label class="field">Piper TTS Voice<input type="text" data-cfg="speech.tts.voice" placeholder="en_GB-cori-high"></label>
+        <label class="field">TTS Speed<input type="number" step="0.05" data-cfg="speech.tts.speed" placeholder="1.05"></label>
+        <label class="field">Wake Word Model<input type="text" data-cfg="wake_word.model_name" placeholder="hey_jarvis"></label>
+        <label class="field">Wake Word Threshold<input type="number" step="0.05" min="0.1" max="1.0" data-cfg="wake_word.threshold" placeholder="0.5"></label>
+      </div>
+      <div class="fields" style="margin-top:12px;">
+        <label class="check"><span>Enable local Wake Word listener</span><input type="checkbox" data-cfg="wake_word.enabled"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Interview Copilot</h2>
+      <div class="fields">
+        <label class="field">Chunk Seconds<input type="number" min="2" max="15" data-cfg="copilot.chunk_seconds" placeholder="4"></label>
+        <label class="field">Default Code Language<input type="text" data-cfg="copilot.code_language" placeholder="python"></label>
+        <label class="field">Follow-up Context Q&amp;As<input type="number" min="0" max="20" data-cfg="copilot.followup_context" placeholder="5"></label>
+        <label class="field">Screen Assist
+          <select data-cfg="copilot.screen_assist">
+            <option value="smart">smart</option>
+            <option value="manual">manual</option>
+            <option value="off">off</option>
+          </select>
+        </label>
+        <label class="field">CV File Path (PDF/DOCX/TXT)<input type="text" data-cfg="copilot.cv_path" placeholder="/path/to/cv.pdf"></label>
+      </div>
+      <div class="fields" style="margin-top:12px;">
+        <label class="check"><span>Enable Interview Copilot at startup</span><input type="checkbox" data-cfg="copilot.enabled"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Email &amp; Calendar Sync (.env)</h2>
+      <div class="fields">
+        <label class="field">IMAP Host<input type="text" data-env="EMAIL_HOST" placeholder="imap.gmail.com"></label>
+        <label class="field">IMAP Port<input type="text" data-env="EMAIL_PORT" placeholder="993"></label>
+        <label class="field">SMTP Host<input type="text" data-env="EMAIL_SMTP_HOST" placeholder="smtp.gmail.com"></label>
+        <label class="field">SMTP Port<input type="text" data-env="EMAIL_SMTP_PORT" placeholder="465"></label>
+        <label class="field">Email User<input type="text" data-env="EMAIL_USER" placeholder="you@gmail.com"></label>
+        <label class="field">Email App Password <span class="hint" data-hint="EMAIL_PASSWORD"></span><div class="pw-wrap"><input type="password" data-secret="EMAIL_PASSWORD" placeholder="Leave blank to keep current"></div></label>
+        <label class="field">Calendar ICS URL<input type="text" data-env="CALENDAR_ICS_URL" placeholder="https://calendar.google.com/.../basic.ics"></label>
+        <label class="field">Calendar ICS User (optional)<input type="text" data-env="CALENDAR_ICS_USER"></label>
+        <label class="field">Calendar ICS Password <span class="hint" data-hint="CALENDAR_ICS_PASSWORD"></span><div class="pw-wrap"><input type="password" data-secret="CALENDAR_ICS_PASSWORD" placeholder="Leave blank to keep current"></div></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Proactive PA &amp; Phone Remote</h2>
+      <div class="fields">
+        <label class="field">Morning Briefing Time (24h)<input type="text" data-cfg="briefing.time" placeholder="07:30"></label>
+        <label class="field">End-of-Day Wrap-up Time (24h)<input type="text" data-cfg="proactive.eod_time" placeholder="18:00"></label>
+        <label class="field">Posture Reminder (minutes, 0=off)<input type="number" min="0" data-cfg="monitor.posture_minutes" placeholder="45"></label>
+        <label class="field">Phone Remote Port<input type="number" data-cfg="remote.port" placeholder="8765"></label>
+      </div>
+      <div class="fields" style="margin-top:12px;">
+        <label class="check"><span>Hardware &amp; battery alerts</span><input type="checkbox" data-cfg="monitor.enabled"></label>
+        <label class="check"><span>Push morning briefing to phone</span><input type="checkbox" data-cfg="briefing.push"></label>
+        <label class="check"><span>Enable Phone Remote server</span><input type="checkbox" data-cfg="remote.enabled"></label>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="bar">
+  <button id="saveBtn" class="save-btn" type="button"><span class="spin"></span><span>Save Settings</span></button>
+  <span id="status">Loading settings...</span>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem("kaz_token") || "";
+if (location.hash.startsWith("#t=")) {
+  token = decodeURIComponent(location.hash.slice(3));
+  localStorage.setItem("kaz_token", token);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+const EYE_OPEN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+document.querySelectorAll(".pw-wrap").forEach(wrap => {
+  const input = wrap.querySelector("input");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "eye-btn";
+  btn.setAttribute("aria-label", "Reveal secret");
+  btn.setAttribute("aria-pressed", "false");
+  btn.innerHTML = EYE_OPEN;
+  btn.onclick = () => {
+    const shown = input.type === "text";
+    input.type = shown ? "password" : "text";
+    btn.setAttribute("aria-pressed", String(!shown));
+    btn.setAttribute("aria-label", shown ? "Reveal secret" : "Hide secret");
+    btn.innerHTML = shown ? EYE_OPEN : EYE_CLOSED;
+  };
+  wrap.appendChild(btn);
+});
+
+let idempotencyKey = crypto.randomUUID();
+document.querySelectorAll("input, select").forEach(el => {
+  el.addEventListener("input", () => { idempotencyKey = crypto.randomUUID(); });
+  el.addEventListener("change", () => { idempotencyKey = crypto.randomUUID(); });
+});
+
+function setStatus(msg, cls) {
+  const s = $("status");
+  s.textContent = msg;
+  s.className = cls || "";
+}
+
+function populate(data) {
+  const cfg = data.config || {};
+  document.querySelectorAll("[data-cfg]").forEach(el => {
+    const val = cfg[el.dataset.cfg];
+    if (el.type === "checkbox") el.checked = Boolean(val);
+    else if (val !== undefined && val !== null) el.value = val;
+  });
+  const env = data.env || {};
+  document.querySelectorAll("[data-env]").forEach(el => {
+    if (env[el.dataset.env] !== undefined) el.value = env[el.dataset.env] || "";
+  });
+  const secrets = data.secrets || {};
+  document.querySelectorAll("[data-hint]").forEach(el => {
+    const info = secrets[el.dataset.hint];
+    el.textContent = info && info.is_set ? `(configured ${info.hint})` : "(not set)";
+  });
+  document.querySelectorAll("[data-secret]").forEach(el => { el.value = ""; });
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/settings", { headers: { Authorization: "Bearer " + token } });
+    if (r.status === 401) { setStatus("Unauthorized: open this page via `kaz-ai settings` or pair the phone first.", "err"); return; }
+    const data = await r.json();
+    populate(data);
+    setStatus("Loaded.", "ok");
+  } catch (e) {
+    setStatus("Failed to load settings: " + e.message, "err");
+  }
+}
+
+$("saveBtn").onclick = async () => {
+  const btn = $("saveBtn");
+  btn.disabled = true;
+  btn.classList.add("loading");
+  setStatus("Saving...");
+
+  const config = {};
+  document.querySelectorAll("[data-cfg]").forEach(el => {
+    const key = el.dataset.cfg;
+    if (el.type === "checkbox") config[key] = el.checked;
+    else if (el.type === "number") config[key] = el.value === "" ? 0 : Number(el.value);
+    else config[key] = el.value;
+  });
+
+  const env = {};
+  document.querySelectorAll("[data-env]").forEach(el => { env[el.dataset.env] = el.value; });
+  document.querySelectorAll("[data-secret]").forEach(el => {
+    if (el.value.trim()) env[el.dataset.secret] = el.value.trim();
+  });
+
+  try {
+    const r = await fetch("/api/settings", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({ config, env }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      setStatus(data.error || "Save failed", "err");
+    } else {
+      populate(data);
+      idempotencyKey = crypto.randomUUID();
+      setStatus("Saved. Restart kaz-ai if you changed ports or wake word.", "ok");
+    }
+  } catch (e) {
+    setStatus("Network error: " + e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("loading");
+  }
+};
+
+load();
+</script>
+</body>
+</html>

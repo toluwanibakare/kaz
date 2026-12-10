@@ -26,6 +26,7 @@
       <button id="mnext" class="mskip" type="button" title="Next song" aria-label="Next song"></button>
     </span>
     <button id="typebtn" type="button" title="Type to KAZ" aria-label="Type to KAZ"></button>
+    <button id="settingsbtn" type="button" title="KAZ Settings" aria-label="KAZ Settings"></button>
     <button id="power" type="button" title="Shut down KAZ" aria-label="Shut down KAZ"></button>
     <input id="typebox" type="text" placeholder="Type to KAZ and press Enter" autocomplete="off" spellcheck="false" maxlength="2000" />
   </div>
@@ -51,6 +52,82 @@
       </div>
     </div>
     <div id="copilot-feed" role="log" aria-live="polite"></div>
+  </div>
+  <div id="settings" aria-label="KAZ Settings">
+    <div id="settings-head">
+      <span id="settings-title">KAZ Settings</span>
+      <div id="settings-tabs">
+        <button type="button" data-tab="general" class="active">General</button>
+        <button type="button" data-tab="ai">AI &amp; Keys</button>
+        <button type="button" data-tab="speech">Speech</button>
+        <button type="button" data-tab="copilot">Copilot</button>
+        <button type="button" data-tab="mail">Email/Cal</button>
+        <button type="button" data-tab="pa">PA</button>
+      </div>
+      <button id="settings-close" type="button" title="Close settings" aria-label="Close settings">Close</button>
+    </div>
+    <div id="settings-body">
+      <div class="stab active" data-pane="general">
+        <label class="sf">What KAZ calls you<input type="text" data-cfg="assistant.user_name" placeholder="Boss"></label>
+        <label class="sf">City (optional)<input type="text" data-cfg="location.city" placeholder="Auto-detect"></label>
+        <label class="sf">Country (optional)<input type="text" data-cfg="location.country" placeholder="Auto-detect"></label>
+        <label class="sf">Global Hotkey<input type="text" data-cfg="hotkey.key" placeholder="Super+Space"></label>
+        <label class="sf">Default Browser<input type="text" data-cfg="browser.default" placeholder="brave-browser"></label>
+        <label class="sc"><span>Speak typed replies</span><input type="checkbox" data-cfg="typing.speak_replies"></label>
+        <label class="sc"><span>GNOME desktop toasts</span><input type="checkbox" data-cfg="notifications.desktop_toasts"></label>
+      </div>
+      <div class="stab" data-pane="ai">
+        <label class="sf">Vision Provider<select data-cfg="ai.vision_provider"><option value="auto">auto (Cloud + local fallback)</option><option value="local">local (Never leaves PC)</option></select></label>
+        <label class="sf">Ollama Host<input type="text" data-cfg="ai.host" placeholder="http://127.0.0.1:11434"></label>
+        <label class="sc"><span>Allow Cloud AI routing</span><input type="checkbox" data-cfg="privacy.cloud_ai"></label>
+        <label class="sc"><span>Google Search grounding</span><input type="checkbox" data-cfg="ai.gemini_grounding"></label>
+        <label class="sc"><span>Store conversations</span><input type="checkbox" data-cfg="privacy.store_conversations"></label>
+        <label class="sf">GROQ_API_KEY <em data-hint="GROQ_API_KEY"></em><span class="spw"><input type="password" data-secret="GROQ_API_KEY" placeholder="Keep current"></span></label>
+        <label class="sf">GEMINI_API_KEY <em data-hint="GEMINI_API_KEY"></em><span class="spw"><input type="password" data-secret="GEMINI_API_KEY" placeholder="Keep current"></span></label>
+        <label class="sf">OPENROUTER_API_KEY <em data-hint="OPENROUTER_API_KEY"></em><span class="spw"><input type="password" data-secret="OPENROUTER_API_KEY" placeholder="Keep current"></span></label>
+        <label class="sf">SPOTIFY_CLIENT_ID <em data-hint="SPOTIFY_CLIENT_ID"></em><span class="spw"><input type="password" data-secret="SPOTIFY_CLIENT_ID" placeholder="Keep current"></span></label>
+        <label class="sf">SPOTIFY_CLIENT_SECRET <em data-hint="SPOTIFY_CLIENT_SECRET"></em><span class="spw"><input type="password" data-secret="SPOTIFY_CLIENT_SECRET" placeholder="Keep current"></span></label>
+      </div>
+      <div class="stab" data-pane="speech">
+        <label class="sf">STT Provider<select data-cfg="speech.stt.provider"><option value="groq">groq (Cloud + local fallback)</option><option value="local">local (Offline)</option></select></label>
+        <label class="sf">Whisper Model<input type="text" data-cfg="speech.stt.model" placeholder="base.en"></label>
+        <label class="sf">Piper Voice<input type="text" data-cfg="speech.tts.voice" placeholder="en_GB-cori-high"></label>
+        <label class="sf">TTS Speed<input type="number" step="0.05" data-cfg="speech.tts.speed" placeholder="1.05"></label>
+        <label class="sc"><span>Enable Wake Word ("Hey KAZ")</span><input type="checkbox" data-cfg="wake_word.enabled"></label>
+        <label class="sf">Wake Word Model<input type="text" data-cfg="wake_word.model_name" placeholder="hey_jarvis"></label>
+        <label class="sf">Wake Threshold<input type="number" step="0.05" min="0.1" max="1.0" data-cfg="wake_word.threshold" placeholder="0.5"></label>
+      </div>
+      <div class="stab" data-pane="copilot">
+        <label class="sc"><span>Start Copilot at boot</span><input type="checkbox" data-cfg="copilot.enabled"></label>
+        <label class="sf">Chunk Seconds<input type="number" min="2" max="15" data-cfg="copilot.chunk_seconds" placeholder="4"></label>
+        <label class="sf">Code Language<input type="text" data-cfg="copilot.code_language" placeholder="python"></label>
+        <label class="sf">Follow-up Q&amp;As<input type="number" min="0" max="20" data-cfg="copilot.followup_context" placeholder="5"></label>
+        <label class="sf">Screen Assist<select data-cfg="copilot.screen_assist"><option value="smart">smart</option><option value="manual">manual</option><option value="off">off</option></select></label>
+        <label class="sf">CV File Path<input type="text" data-cfg="copilot.cv_path" placeholder="/path/to/cv.pdf"></label>
+      </div>
+      <div class="stab" data-pane="mail">
+        <label class="sf">IMAP Host<input type="text" data-env="EMAIL_HOST" placeholder="imap.gmail.com"></label>
+        <label class="sf">IMAP Port<input type="text" data-env="EMAIL_PORT" placeholder="993"></label>
+        <label class="sf">SMTP Host<input type="text" data-env="EMAIL_SMTP_HOST" placeholder="smtp.gmail.com"></label>
+        <label class="sf">SMTP Port<input type="text" data-env="EMAIL_SMTP_PORT" placeholder="465"></label>
+        <label class="sf">Email User<input type="text" data-env="EMAIL_USER" placeholder="you@gmail.com"></label>
+        <label class="sf">Email App Password <em data-hint="EMAIL_PASSWORD"></em><span class="spw"><input type="password" data-secret="EMAIL_PASSWORD" placeholder="Keep current"></span></label>
+        <label class="sf">Calendar ICS URL<input type="text" data-env="CALENDAR_ICS_URL" placeholder="https://.../basic.ics"></label>
+      </div>
+      <div class="stab" data-pane="pa">
+        <label class="sf">Morning Briefing (24h)<input type="text" data-cfg="briefing.time" placeholder="07:30"></label>
+        <label class="sf">End-of-Day Wrap-up (24h)<input type="text" data-cfg="proactive.eod_time" placeholder="18:00"></label>
+        <label class="sf">Posture Reminder (mins)<input type="number" min="0" data-cfg="monitor.posture_minutes" placeholder="45"></label>
+        <label class="sf">Phone Remote Port<input type="number" data-cfg="remote.port" placeholder="8765"></label>
+        <label class="sc"><span>Hardware &amp; battery alerts</span><input type="checkbox" data-cfg="monitor.enabled"></label>
+        <label class="sc"><span>Push briefing to phone</span><input type="checkbox" data-cfg="briefing.push"></label>
+        <label class="sc"><span>Enable Phone Remote</span><input type="checkbox" data-cfg="remote.enabled"></label>
+      </div>
+    </div>
+    <div id="settings-foot">
+      <span id="settings-msg">Ready</span>
+      <button id="settings-save" type="button"><span class="sspin"></span><span>Save</span></button>
+    </div>
   </div>
   <script src="sounds.js"></script>
   <script src="app.js"></script>

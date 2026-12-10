@@ -4,12 +4,16 @@ from app.memory.database import get_db
 
 import shutil
 import subprocess
+import sys
 
 def notify_desktop(summary: str, body: str = ""):
     from app.desktop.notifications import notify
     notify(f"Reminder: {summary}", body)
     # Audio chime for Jarvis alarm feel
-    if shutil.which("paplay"):
+    if sys.platform == "win32":
+        from app.audio.sounds import play_wav_windows
+        play_wav_windows("complete")
+    elif shutil.which("paplay"):
         try:
             sound = "/usr/share/sounds/freedesktop/stereo/complete.oga"
             if Path(sound).exists():

@@ -1,7 +1,11 @@
-"""Watches MPRIS players and tells the HUD whether music is playing (island colour-cycle + hover pause button)."""
+"""Watches MPRIS players and tells the HUD whether music is playing (island colour-cycle + hover pause button).
+On Windows there is no MPRIS: Spotify's state and volume come from app/desktop/spotify_windows.py."""
 from __future__ import annotations
 import asyncio
 import re
+import sys
+
+IS_WINDOWS = sys.platform == "win32"
 
 def _meta_value(out: str, key: str) -> str:
     m = re.search(r"'%s':\s*<(?:\[)?'((?:[^'\\]|\\.)*)'" % re.escape(key), out)
@@ -21,6 +25,10 @@ _vol_lock = asyncio.Lock()
 
 async def set_volume(percent: float) -> int | None:
     """Set Spotify's own volume (or the player last seen playing). Returns the new 0-100 value, None on failure."""
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        async with _vol_lock:
+            return await asyncio.to_thread(spotify_windows.set_volume, percent)
     from app.tools.media import _mpris_players
     from app.tools.spotify import _gdbus, MPRIS_NAME, MPRIS_PATH, PLAYER_IFACE
     players = await _mpris_players()
@@ -47,6 +55,9 @@ async def now_playing() -> dict:
     """Playing: the first playing player. Paused: only the player we last saw playing (so the island offers to resume
     the thing you just paused, not some idle browser tab)."""
     global LAST_DEST
+    if IS_WINDOWS:
+        from app.desktop import spotify_windows
+        return await asyncio.to_thread(spotify_windows.now_playing)
     from app.tools.media import _mpris_players, _status
     players = await _mpris_players()
     for dest in players:
@@ -62,7 +73,7 @@ async def now_playing() -> dict:
 async def resume_last() -> bool:
     """Resume the player behind the paused indicator; False if there isn't one."""
     from app.tools.spotify import _gdbus, MPRIS_PATH, PLAYER_IFACE
-    if not LAST_DEST:
+    if IS_WINDOWS or not LAST_DEST:   # Windows: the caller falls back to the play/pause media key
         return False
     rc, _ = await _gdbus("call", "--session", "--dest", LAST_DEST, "--object-path", MPRIS_PATH, "--method", f"{PLAYER_IFACE}.Play")
     return rc == 0

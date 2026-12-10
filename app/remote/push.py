@@ -1,6 +1,6 @@
 """Web Push to the phone: mirrors KAZ's alerts (timers, battery, charger, meeting notes...) when the phone app is closed.
 
-Keys: a VAPID key pair created on first use under ~/.local/share/kaz-ai (private key mode 600). Subscriptions are the
+Keys: a VAPID key pair created on first use in the data folder (app.core.config.DATA_DIR; private key mode 600). Subscriptions are the
 phone browsers that asked for notifications. Nothing is sent unless a phone subscribed.
 """
 from __future__ import annotations
@@ -11,9 +11,11 @@ import logging
 import os
 from pathlib import Path
 
+from app.core.config import DATA_DIR
+
 log = logging.getLogger("kaz-ai.push")
 
-DIR = Path.home() / ".local" / "share" / "kaz-ai"
+DIR = DATA_DIR
 KEY_FILE = DIR / "vapid_private.pem"
 SUBS_FILE = DIR / "push_subs.json"
 VAPID_CLAIMS_SUB = "mailto:kaz-remote@example.com"   # required by the push services; not an address we use

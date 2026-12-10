@@ -14,6 +14,7 @@ Commands:
 from __future__ import annotations
 import argparse
 import asyncio
+import io
 import sys
 import os
 import shutil
@@ -22,7 +23,8 @@ import platform
 import sqlite3
 from pathlib import Path
 
-from app.core.config import get_config
+from app.core.config import DATA_DIR, USER_CONFIG, get_config
+from app.core.launch import FROZEN, kaz_command
 from app.core.logging import setup_logging, get_logger
 
 def _ensure_doctor_module():
@@ -154,10 +156,19 @@ async def run_doctor():
 
     # 11 Hotkey
     try:
-        from app.desktop.hotkey import HotkeyManager
-        hm = HotkeyManager(key=cfg.hotkey)
-        ok, msg = await hm.register()
-        results.append(("✓" if ok else "⚠", "Hotkey (Super+Space)", msg[:90]))
+        import sys
+        if sys.platform in ("win32", "cygwin"):
+            from app.desktop.windows_hotkey import WindowsHotkeyManager
+            hm = WindowsHotkeyManager(key=cfg.hotkey)
+            # Verify we can instantiate and start/stop the listener
+            hm.start()
+            hm.stop()
+            results.append(("✓", "Hotkey (Win+Space)", "Win32 global hotkey listener available"))
+        else:
+            from app.desktop.hotkey import HotkeyManager
+            hm = HotkeyManager(key=cfg.hotkey)
+            ok, msg = await hm.register()
+            results.append(("✓" if ok else "⚠", "Hotkey (Super+Space)", msg[:90]))
     except Exception as e:
         results.append(("⚠", "Hotkey", str(e)))
 
@@ -224,8 +235,9 @@ def handle_config(args):
         data = cfg.all()
         print(yaml.dump(data, default_flow_style=False))
     elif args.path:
-        print(cfg.db_path)
-        print(get_config().get("memory.db_path"))
+        print("Database:", cfg.db_path)
+        print("Data folder:", DATA_DIR)
+        print("User config:", USER_CONFIG)
         from pathlib import Path
         print("Project config:", Path(__file__).parents[1] / "config" / "config.yaml")
     else:
@@ -273,12 +285,20 @@ async def handle_test_model():
         await prov.close()
 
 async def handle_test_hotkey():
-    from app.desktop.hotkey import HotkeyManager
     cfg = get_config()
-    hm = HotkeyManager(key=cfg.hotkey)
-    ok, msg = await hm.register()
-    print(f"Hotkey {cfg.hotkey}: {'OK' if ok else 'WARN'} — {msg}")
-    print(hm.setup_instructions())
+    import sys
+    if sys.platform in ("win32", "cygwin"):
+        from app.desktop.windows_hotkey import WindowsHotkeyManager
+        hm = WindowsHotkeyManager(key=cfg.hotkey)
+        hm.start()
+        hm.stop()
+        print(f"Hotkey {cfg.hotkey}: OK — Win32 global hotkey listener verified")
+    else:
+        from app.desktop.hotkey import HotkeyManager
+        hm = HotkeyManager(key=cfg.hotkey)
+        ok, msg = await hm.register()
+        print(f"Hotkey {cfg.hotkey}: {'OK' if ok else 'WARN'} — {msg}")
+        print(hm.setup_instructions())
 
 def _ensure_tools_registered(reg):
     from app.tools.applications import OpenApplicationArgs, CloseApplicationArgs, open_application, close_application
@@ -286,7 +306,8 @@ def _ensure_tools_registered(reg):
     from app.tools.filesystem import ListFilesArgs, SearchFilesArgs, OpenFileArgs, CreateFileArgs, DeleteFileArgs, list_files, search_files, open_file, create_file, delete_file
     from app.tools.media import SetVolumeArgs, MediaControlArgs, set_volume, media_control
     from app.tools.screen import ScreenshotArgs, take_screenshot_tool
-    from app.tools.clipboard import EmptyArgs, SetClipboardArgs, get_clipboard_tool, set_clipboard_tool, get_selected_text_tool
+    from app.tools.clipboard import EmptyArgs, SetClipboardArgs, ClipboardHistoryArgs, get_clipboard_tool, set_clipboard_tool, get_selected_text_tool, clipboard_history_tool
+    from app.tools.data_guard import DataGuardArgs, data_guard_tool
     from app.tools.tasks import CreateReminderArgs, ListRemindersArgs, CompleteReminderArgs, create_reminder, list_reminders, complete_reminder
     from app.tools.email import SendEmailArgs, send_email
     from app.core.permissions import PermissionLevel
@@ -345,6 +366,8 @@ def _ensure_tools_registered(reg):
         ("get_clipboard", "Read clipboard", EmptyArgs, get_clipboard_tool, PermissionLevel.SAFE),
         ("set_clipboard", "Write clipboard", SetClipboardArgs, set_clipboard_tool, PermissionLevel.SAFE),
         ("get_selected_text", "Get selected text", EmptyArgs, get_selected_text_tool, PermissionLevel.SAFE),
+        ("clipboard_history", "Text the user copied earlier: list, search, copy back or paste an item (1 = latest), clear, pause or resume the history", ClipboardHistoryArgs, clipboard_history_tool, PermissionLevel.SAFE),
+        ("data_usage", "Internet data used on this PC (today, yesterday, week, month) and by which apps, the data plan for the current network (set, remove, how much is left), and whether the network is metered", DataGuardArgs, data_guard_tool, PermissionLevel.SAFE),
         ("create_reminder", "Create reminder/task", CreateReminderArgs, create_reminder, PermissionLevel.SAFE),
         ("list_reminders", "List reminders", ListRemindersArgs, list_reminders, PermissionLevel.SAFE),
         ("complete_reminder", "Complete reminder", CompleteReminderArgs, complete_reminder, PermissionLevel.SAFE),
@@ -398,7 +421,7 @@ def get_history_context() -> str:
     return "\n".join(lines)
 
 # ---- standby: "shutdown Kaz" / HUD power button. No HUD, no unsolicited messages, until the shortcut is pressed ----
-STANDBY_FLAG = Path.home() / ".local" / "share" / "kaz-ai" / "standby"   # kaz-ui.service won't start while this exists
+STANDBY_FLAG = DATA_DIR / "standby"   # kaz-ui.service won't start while this exists
 _quiet: bool = STANDBY_FLAG.exists()
 _hud_hidden: bool = False   # Super+Shift+H privacy toggle: hides the whole HUD window (island + any reply card)
 
@@ -426,6 +449,23 @@ def _systemctl_user(action: str, unit: str) -> None:
     except Exception:
         pass
 
+def _hud_service(action: str) -> None:
+    """Start/stop the HUD: systemd kaz-ui.service on Linux, a child process on Windows."""
+    if sys.platform == "win32":
+        from app.ui import hud
+        hud.start() if action == "start" else hud.stop()
+    else:
+        _systemctl_user(action, "kaz-ui.service")
+
+async def _wait_for_hud() -> None:
+    from app.core.ipc import ipc_exists
+    from app.ui.bridge import SOCK_PATH
+    for _ in range(50):  # up to ~7s for the HUD to open its socket
+        if ipc_exists(SOCK_PATH):
+            break
+        await asyncio.sleep(0.15)
+    await asyncio.sleep(0.4)
+
 async def _enter_standby(tts, cancel_session: bool = False) -> None:
     """Go quiet: remember it on disk, stop the HUD (frees its RAM), mute alerts. Alarms/timers you set still ring."""
     global _quiet
@@ -438,7 +478,7 @@ async def _enter_standby(tts, cancel_session: bool = False) -> None:
         pass
     if cancel_session and _session_task and not _session_task.done():
         _session_task.cancel()
-    _systemctl_user("stop", "kaz-ui.service")
+    _hud_service("stop")
 
 async def _wake() -> None:
     """Leave standby (the shortcut was pressed): bring the HUD back and restore its timers."""
@@ -447,13 +487,8 @@ async def _wake() -> None:
         return
     _quiet = False
     STANDBY_FLAG.unlink(missing_ok=True)
-    _systemctl_user("start", "kaz-ui.service")
-    from app.ui.bridge import SOCK_PATH
-    for _ in range(50):  # up to ~7s for the HUD to open its socket
-        if os.path.exists(SOCK_PATH):
-            break
-        await asyncio.sleep(0.15)
-    await asyncio.sleep(0.4)
+    _hud_service("start")
+    await _wait_for_hud()
     from app.tools.timer_alarm import resync_hud
     resync_hud()
 
@@ -625,7 +660,7 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         return resp
 
     if _is_shutdown_phrase(low):
-        msg = "Okay, shutting down. Press Super and Space whenever you need me."
+        msg = f"Okay, shutting down. Press {get_config().hotkey_spoken} whenever you need me."
         print(f"KAZ: {msg}")
         _conversation_history.append({"role": "assistant", "content": msg})
         overlay.update("Speaking", msg)
@@ -669,6 +704,41 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
         overlay.update("Speaking", msg[:120])
         await tts.speak_sentences(msg)
         return msg
+
+    # Clipboard history, before the media shortcut below (which reacts to "pause"/"previous"). Handled here so the
+    # copied text is shown on screen and never sent to a cloud model: only the first, text-free line is spoken and kept.
+    if get_config().get("clipboard_history.enabled", True):
+        from app.tools.clipboard import parse_history_command
+        clip_args = parse_history_command(low)
+        if clip_args:
+            res = await reg.call("clipboard_history", clip_args)
+            msg = res.get("result", res.get("error", "I couldn't do that."))
+            short = msg.split("\n", 1)[0]
+            print(f"KAZ: {msg}")
+            _conversation_history.append({"role": "assistant", "content": short})
+            from app.ui.overlay import silent_reply
+            if isinstance(tts, TypedReplyTTS) or silent_reply.get():   # typed or phone: the reply is read on a screen
+                await tts.speak(msg)
+            else:
+                from app.ui.bridge import send_reply
+                send_reply(msg)
+                overlay.update("Speaking", short)
+                await tts.speak(short)
+            return msg
+
+    # Data usage and data plans ("how much data have I used", "set my data plan to 10 GB").
+    if get_config().get("data_guard.enabled", True):
+        from app.tools.data_guard import parse_data_command
+        data_args = parse_data_command(low)
+        if data_args:
+            overlay.update("Thinking", "Checking data usage...")
+            res = await reg.call("data_usage", data_args)
+            msg = res.get("result", res.get("error", "I couldn't check the data usage."))
+            print(f"KAZ: {msg}")
+            _conversation_history.append({"role": "assistant", "content": msg})
+            overlay.update("Speaking", msg)
+            await tts.speak(msg)
+            return msg
 
     # Cancel timers/alarms must be checked before the media shortcut below, which also reacts to "stop".
     if re.search(r"\b(stop|cancel|clear|delete|remove|turn off|dismiss|kill)\b.*\b(alarms?|timers?)\b", low):
@@ -1036,9 +1106,15 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
 
 async def handle_start(args):
     cfg = get_config()
-    setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file"))
+    setup_logging(cfg.get("logging.level", "INFO"), cfg.get("logging.file") or str(DATA_DIR / "logs" / "kaz-ai.log"))
     logger = get_logger()
     logger.info("KAZ AI starting...")
+    if sys.platform == "win32":
+        from app.setup.server import needs_setup
+        if needs_setup():   # first run: no keys anywhere and setup never finished or skipped
+            print("No API keys yet: opening KAZ setup. KAZ runs on this PC only until you add some.")
+            subprocess.Popen(kaz_command("setup"), cwd=str(Path(__file__).resolve().parents[1]),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     from app.tools.registry import get_registry
     reg = get_registry()
@@ -1077,13 +1153,24 @@ async def handle_start(args):
         )
         await sys_mon.start(tts=tts, overlay=overlay)
 
+    from app.core.ipc import IS_WINDOWS
+    if IS_WINDOWS and not _quiet:  # no systemd kaz-ui.service on Windows: KAZ launches the HUD itself
+        from app.ui import hud
+        if hud.start():
+            await _wait_for_hud()
+
     if not args.daemon:
         overlay.show("Listening", greeting_text)
         await tts.speak(greeting_text)
 
-    from app.desktop.hotkey import HotkeyManager
-    hm = HotkeyManager(key=cfg.hotkey)
-    ok, msg = await hm.register()
+    if sys.platform in ("win32", "cygwin"):
+        from app.desktop.windows_hotkey import WindowsHotkeyManager
+        hm = WindowsHotkeyManager(key=cfg.hotkey)
+        msg = f"Win32 global hotkey {cfg.hotkey}"
+    else:
+        from app.desktop.hotkey import HotkeyManager
+        hm = HotkeyManager(key=cfg.hotkey)
+        ok, msg = await hm.register()
     logger.info(f"Hotkey: {msg}")
 
     if args.daemon:
@@ -1100,6 +1187,22 @@ async def handle_start(args):
                 from app.tools.copilot import toggle_copilot
                 ok, msg = await toggle_copilot()
                 return "ok" if ok else f"error: {msg}"
+            if cmd == "settings-get":
+                import json as _json
+                from app.core.settings_store import load_settings_payload
+                return _json.dumps(load_settings_payload())
+            if cmd.startswith("settings-save "):
+                import json as _json
+                from app.core.settings_store import SettingsUpdate, save_settings_payload
+                try:
+                    data = _json.loads(cmd[14:])
+                    saved = save_settings_payload(SettingsUpdate(**data))
+                    return _json.dumps(saved)
+                except Exception as e:
+                    return _json.dumps({"error": str(e)})
+            if cmd == "settings-open":
+                from app.ui.bridge import send
+                return "ok" if send({"type": "settings", "open": True}) else "no-hud"
             if cmd == "voice-note":
                 asyncio.create_task(_capture_voice_note(ctx))
                 return "ok"
@@ -1149,12 +1252,18 @@ async def handle_start(args):
             if cmd == "shutdown":
                 await _enter_standby(ctx.tts, cancel_session=True)
                 return "standby"
+            if cmd == "wake":
+                await _wake()
+                return "ok"
             if cmd == "status":
                 return "ok stt_loaded=%s standby=%s" % (ctx.stt.loaded, _quiet)
             if cmd == "quit":
                 stop.set()
                 return "bye"
             return "unknown"
+
+        if sys.platform in ("win32", "cygwin"):
+            _start_windows_hotkey(hm, ctx)
 
         from app.desktop.music_watch import watch as _music_watch
         _music_task = asyncio.create_task(_music_watch(lambda: _quiet))
@@ -1182,6 +1291,13 @@ async def handle_start(args):
         asyncio.create_task(schedule_watcher_alerts())
         from app.tools.proactive import watch_proactive_pa
         asyncio.create_task(watch_proactive_pa(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
+        if cfg.get("clipboard_history.enabled", True):
+            from app.desktop.clipboard_watch import watch_clipboard
+            from app.tools.clipboard import history_store
+            asyncio.create_task(watch_clipboard(history_store()))
+        if cfg.get("data_guard.enabled", True):
+            from app.tools.data_guard import watch_data_usage
+            asyncio.create_task(watch_data_usage(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
 
         wake_listener = None
         if cfg.get("wake_word.enabled", False):
@@ -1218,6 +1334,11 @@ async def handle_start(args):
                     logger.info("STT model unloaded after idle to free RAM")
 
         server = await control.serve(on_command)
+        tray = None
+        if sys.platform in ("win32", "cygwin") and cfg.get("tray.enabled", True):
+            from app.desktop.tray_windows import Tray
+            tray = Tray(asyncio.get_running_loop(), on_command, lambda: _quiet, lambda: _hud_hidden, DATA_DIR / "logs")
+            tray.start()
         from app.ui.bridge import send_timer_clear
         send_timer_clear()  # drop stale HUD countdowns, then re-add the ones restored from the database
         from app.tools.timer_alarm import restore_timers
@@ -1244,6 +1365,8 @@ async def handle_start(args):
                         wav, m4a = f"{d}/r.wav", f"{d}/r.m4a"
                         if not await SpeechSynthesizer().synth_wav(spoken, wav):
                             return None
+                        if not shutil.which("ffmpeg"):   # e.g. Windows: phones play WAV too, it is just larger
+                            return open(wav, "rb").read()
                         r = await asyncio.to_thread(_sp.run, ["ffmpeg", "-loglevel", "error", "-y", "-i", wav, "-c:a", "aac", "-b:a", "48k", m4a])
                         return open(m4a, "rb").read() if r.returncode == 0 else None
 
@@ -1268,12 +1391,19 @@ async def handle_start(args):
             except OSError as e:
                 logger.warning("Phone remote not started: %s", e)
         overlay.hide()  # HUD shows its idle capsule
-        logger.info("KAZ daemon ready. Super+Space -> `kaz-ai toggle` -> control socket.")
+        if sys.platform in ("win32", "cygwin"):
+            logger.info(f"KAZ daemon ready. {cfg.hotkey} -> Win32 global hotkey -> control socket.")
+        else:
+            logger.info("KAZ daemon ready. Super+Space -> `kaz-ai toggle` -> control socket.")
         try:
             await stop.wait()
         finally:
             if wake_listener is not None:
                 wake_listener.stop()
+            if sys.platform in ("win32", "cygwin"):
+                hm.stop()
+            if tray is not None:
+                tray.stop()
             server.close()
     else:
         print("\nKAZ - Open-Source Desktop AI Assistant (built by TMB) Ready.")
@@ -1289,6 +1419,10 @@ async def handle_start(args):
 
         from app.ai.router import get_router
         router = get_router()
+        if sys.platform in ("win32", "cygwin"):
+            from types import SimpleNamespace
+            from app.audio.stt import SpeechRecognizer
+            _start_windows_hotkey(hm, SimpleNamespace(reg=reg, overlay=overlay, tts=tts, router=router, stt=SpeechRecognizer()))
         while True:
             try:
                 cmd = await asyncio.get_event_loop().run_in_executor(None, lambda: input("kaz-ai> ").strip())
@@ -1361,7 +1495,10 @@ async def handle_start(args):
                 finally:
                     await restore_spotify()
                 continue
+            await _run_typed_in_terminal(cmd, overlay, tts, reg, router)
 
+        if sys.platform in ("win32", "cygwin"):
+            hm.stop()
         overlay.hide()
         logger.info("KAZ AI stopped.")
 
@@ -1383,7 +1520,7 @@ async def _build_context():
 
 async def run_voice_session(ctx):
     """One hotkey press: listen -> transcribe -> act/answer, continuing while KAZ asks follow-ups."""
-    from app.audio.microphone import Microphone
+    from app.audio.microphone import Microphone, _default_wav_path
     from app.audio.sounds import play_sound
     from app.audio.ducking import duck_spotify, restore_spotify
 
@@ -1398,7 +1535,7 @@ async def run_voice_session(ctx):
     asyncio.create_task(play_sound("listen"))
 
     mic = Microphone()
-    wav_path = "/tmp/kaz-ai-toggle-voice.wav"
+    wav_path = _default_wav_path("kaz-ai-toggle-voice.wav")
     try:
         has_speech, spoken_wav = await mic.record_with_vad(wav_path, max_duration=10.0)
         if not has_speech:
@@ -1455,6 +1592,12 @@ async def run_voice_session(ctx):
                 msg = f"I didn't catch that, {user_name}."
                 overlay.update("Error", msg)
                 await tts.speak(msg)
+    except Exception as e:   # a background task: without this the error is only "never retrieved" noise
+        get_logger().exception("Voice session failed")
+        msg = f"Something went wrong with listening: {e}"
+        print(f"KAZ: {msg}")
+        overlay.update("Error", msg[:120])
+        await asyncio.sleep(3)   # leave the error on the HUD long enough to read
     finally:
         await restore_spotify()
         await asyncio.sleep(1)
@@ -1481,6 +1624,34 @@ class TypedReplyTTS:
     def interrupt(self):
         if self.inner:
             self.inner.interrupt()
+
+class _StdoutTee(io.StringIO):
+    """Passes everything printed through to the real stdout while keeping a copy."""
+    def __init__(self, real):
+        super().__init__()
+        self.real = real
+
+    def write(self, s):
+        self.real.write(s)
+        return super().write(s)
+
+    def flush(self):
+        self.real.flush()
+
+async def _run_typed_in_terminal(cmd: str, overlay, tts, reg, router) -> None:
+    """Typed text at the kaz-ai> prompt takes the same path as HUD typing. Some handlers print their own
+    "KAZ:" line and others only speak, so the reply is printed here unless the handler already did."""
+    import contextlib
+    tee = _StdoutTee(sys.stdout)
+    typed_tts = TypedReplyTTS(tts if get_config().get("typing.speak_replies", False) else None)
+    try:
+        with contextlib.redirect_stdout(tee):
+            resp = await process_user_command(cmd, overlay, typed_tts, reg, router)
+    except Exception as e:
+        get_logger().exception("Typed command failed")
+        resp = f"Sorry, something went wrong: {e}"
+    if resp and f"KAZ: {resp}" not in tee.getvalue():
+        print(f"KAZ: {resp}")
 
 _text_task: asyncio.Task | None = None
 _remote_server = None
@@ -1543,6 +1714,10 @@ async def _grab_selection() -> str:
             return subprocess.run(cmd, capture_output=True, text=True, timeout=2, **kw).stdout.strip()
         except Exception:
             return ""
+
+    if sys.platform == "win32":
+        from app.desktop.clipboard import copy_selection_windows
+        return await copy_selection_windows()
 
     if shutil.which("wl-paste") and shutil.which("ydotool"):
         from app.desktop.screenshot import _ydotool
@@ -1608,6 +1783,13 @@ async def _handle_selection(ctx, payload: dict) -> str:
 
 _session_task: asyncio.Task | None = None
 
+def _start_windows_hotkey(hm, ctx) -> None:
+    """Each Win32 hotkey press toggles a voice session. The callback runs on the hotkey thread, so the
+    event loop is captured here, on the loop's own thread."""
+    loop = asyncio.get_running_loop()
+    hm.on_trigger(lambda: asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop))
+    hm.start()
+
 async def _toggle_session(ctx) -> str:
     global _session_task
     if _quiet and not (_session_task and not _session_task.done()):
@@ -1637,6 +1819,25 @@ async def handle_toggle():
     await run_voice_session(await _build_context())
 
 def main():
+    if FROZEN and sys.stdout is None:
+        # The windowed KAZ.exe has no console. Its output, including native libraries' (file descriptors 1 and 2) and
+        # crash tracebacks, goes to logs/console.log, so a process that dies still says why.
+        import faulthandler
+        log_dir = DATA_DIR / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        out = open(log_dir / "console.log", "a", encoding="utf-8", buffering=1)
+        os.dup2(out.fileno(), 1)
+        os.dup2(out.fileno(), 2)
+        sys.stdout = sys.stderr = out
+        faulthandler.enable(out)
+    for stream in (sys.stdout, sys.stderr):   # redirected output on Windows defaults to cp1252, which can't print ✓
+        if not stream.isatty() and (stream.encoding or "").lower() != "utf-8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    if len(sys.argv) > 2 and sys.argv[1] == "--module":   # `KAZ.exe --module <module> ...`, see app/core/launch.py
+        import runpy
+        sys.argv = [sys.argv[2], *sys.argv[3:]]
+        runpy.run_module(sys.argv[0], run_name="__main__", alter_sys=True)
+        return
     try:
         _main_impl()
     except (KeyboardInterrupt, SystemExit):
@@ -1644,24 +1845,26 @@ def main():
 
 def _print_remote_pairing():
     """Print the link that pairs a phone with KAZ (token stays in the URL fragment, never sent over the network)."""
-    import json, shutil, subprocess
+    import shutil, subprocess
+    from app.remote import tailscale
     from app.remote.server import get_token
     port = get_config().get("remote.port", 8765)
-    host = None
-    if shutil.which("tailscale"):
-        try:
-            st = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=5).stdout)
-            host = (st.get("Self", {}).get("DNSName") or "").rstrip(".") or None
-        except Exception:
-            host = None
+    host = tailscale.status()["host"]
     if not host:
         print("Tailscale isn't set up on this laptop yet:")
-        print("  sudo dnf install tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up")
+        if sys.platform == "win32":
+            print("  install Tailscale for Windows from https://tailscale.com/download/windows and sign in")
+        else:
+            print("  sudo dnf install tailscale && sudo systemctl enable --now tailscaled && sudo tailscale up")
         print("then install Tailscale on your phone and sign in with the same account. Run this command again after.")
         return
-    print(f"One-time: expose KAZ to your private network only (HTTPS, tailnet-only):\n  sudo tailscale serve --bg --https=443 localhost:{port}\n")
+    serve = f"tailscale serve --bg --https=443 localhost:{port}"
+    print("One-time: expose KAZ to your private network only (HTTPS, tailnet-only):")
+    print(f"  {serve}   (in a terminal opened as administrator)\n" if sys.platform == "win32" else f"  sudo {serve}\n")
     print("Open this on your phone (it contains your private pairing key; don't share it):")
     print(f"  https://{host}/#t={get_token()}")
+    if sys.platform == "win32":
+        print("Or run kaz-ai pair for a window that sets this up and shows a QR code.")
     if shutil.which("qrencode"):
         subprocess.run(["qrencode", "-t", "ANSIUTF8", f"https://{host}/#t={get_token()}"])
 
@@ -1681,6 +1884,9 @@ def _main_impl():
 
     p_remote = sub.add_parser("remote", help="Show the phone pairing link, or a one-time code with --code")
     p_remote.add_argument("--code", action="store_true", help="Print a 6-digit one-time code to pair the phone's home-screen app")
+    sub.add_parser("setup", help="Open the setup window: your name and API keys (Windows)")
+    sub.add_parser("pair", help="Open the window that pairs a phone with KAZ: Tailscale checks and a QR code (Windows)")
+    sub.add_parser("settings", help="Open the KAZ Settings Web UI in your browser")
     sub.add_parser("hide", help="Toggle hiding the HUD island (Super+Shift+H)")
     sub.add_parser("test-microphone", help="Test mic")
     sub.add_parser("test-model", help="Test Ollama model")
@@ -1731,27 +1937,39 @@ def _main_impl():
         asyncio.run(run_status_display())
     elif args.cmd == "start":
         asyncio.run(handle_start(args))
+    elif args.cmd == "setup":
+        if sys.platform != "win32":
+            print("The setup window is Windows only for now; put your keys in .env (see .env.example).")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup())
+    elif args.cmd == "pair":
+        if sys.platform != "win32":
+            print("The pairing window is Windows only for now; run kaz-ai remote for the pairing link.")
+        else:
+            from app.setup.server import run_setup
+            asyncio.run(run_setup("pair"))
     elif args.cmd == "toggle":
         asyncio.run(handle_toggle())
     elif args.cmd == "copilot-toggle":
         from app.core.control import send_command
         reply = send_command("copilot-toggle", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print(reply)
     elif args.cmd == "voice-note":
         from app.core.control import send_command
         reply = send_command("voice-note", timeout=5.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         else:
             print("Listening for your voice note...")
     elif args.cmd == "ask":
         from app.core.control import send_command
         reply = send_command("ask", timeout=6.0)
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "empty":
             print("Nothing highlighted.")
     elif args.cmd == "remote" and args.code:
@@ -1760,11 +1978,20 @@ def _main_impl():
         print(f"Pairing code (valid 5 minutes, one use): {reply}" if reply and reply.isdigit() else "KAZ isn't running or the phone remote is off.")
     elif args.cmd == "remote":
         _print_remote_pairing()
+    elif args.cmd == "settings":
+        from app.core.control import send_command
+        reply = send_command("settings-open", timeout=3.0)
+        if reply == "ok":
+            print("Opened Settings dropdown in KAZ HUD.")
+        else:
+            from app.core.settings_store import ENV_PATH
+            from app.core.config import USER_CONFIG
+            print(f"KAZ HUD isn't running. User config: {USER_CONFIG} | Secrets: {ENV_PATH}")
     elif args.cmd == "type":
         from app.core.control import send_command
         reply = send_command("type")
         if reply is None:
-            print("KAZ isn't running. Press Super+Space once to start it.")
+            print("KAZ isn't running. " + ("Run kaz-ai start --daemon to start it." if sys.platform == "win32" else "Press Super+Space once to start it."))
         elif reply == "no-hud":
             print("The KAZ island isn't running (standby?). Press Super+Space to wake KAZ.")
     elif args.cmd == "hide":
@@ -1774,6 +2001,11 @@ def _main_impl():
             print("KAZ isn't running.")
         else:
             print("HUD hidden." if reply == "hidden" else "HUD shown.")
+    elif args.cmd == "stop" and sys.platform == "win32":
+        # No pkill on Windows: ask the daemon to quit over its control pipe (its HUD closes with it).
+        from app.core.control import send_command
+        print("Stopped the KAZ daemon." if send_command("quit") else
+              "No KAZ daemon is running. A terminal session stops with 'exit' or Ctrl+C.")
     elif args.cmd == "stop":
         try:
             subprocess.run(["pkill", "-f", "kaz-ai start"], check=False)

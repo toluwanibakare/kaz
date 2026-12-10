@@ -1,9 +1,11 @@
+import sys
+
 from app.core.config import get_config
 
 def test_config_loads():
     cfg = get_config()
     assert cfg.assistant_name == "KAZ AI"
-    assert cfg.hotkey == "Super+Space"
+    assert cfg.hotkey == ("Win+Alt+Space" if sys.platform == "win32" else "Super+Space")
     assert "ollama" in cfg.ai_host or "localhost" in cfg.ai_host or "127.0.0.1" in cfg.ai_host
 
 def test_model_config():
