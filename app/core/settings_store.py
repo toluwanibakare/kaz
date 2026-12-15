@@ -137,6 +137,7 @@ ALLOWED_CONFIG_KEYS = {
     "copilot.screen_assist",
     "copilot.audio_source",
     "copilot.cv_path",
+    "copilot.hide_hotkey",
     "monitor.enabled",
     "monitor.posture_minutes",
     "monitor.idle_suspend_minutes",

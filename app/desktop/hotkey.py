@@ -76,11 +76,22 @@ class HotkeyManager:
                     subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{target_path}", "command", command], timeout=3)
                     subprocess.run(["gsettings", "set", f"org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:{target_path}", "binding", binding], timeout=3)
 
+                def _to_gnome_accel(key_str: str) -> str:
+                    parts = [p.strip() for p in (key_str or "Super+Space").split("+") if p.strip()]
+                    if not parts:
+                        return "<Super>space"
+                    mods = {"super": "<Super>", "ctrl": "<Primary>", "control": "<Primary>", "alt": "<Alt>", "shift": "<Shift>"}
+                    out_mods = []
+                    main_key = parts[-1].lower()
+                    for p in parts[:-1]:
+                        out_mods.append(mods.get(p.lower(), f"<{p}>"))
+                    return "".join(out_mods) + main_key
+
                 _ensure_binding(
                     "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/",
                     "KAZ AI",
                     f"{kaz_bin} toggle",
-                    "<Super>space",
+                    _to_gnome_accel(self.key),
                 )
                 _ensure_binding(
                     "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom1/",

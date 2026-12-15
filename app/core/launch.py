@@ -5,14 +5,16 @@ From source that is `python -m app.main ...` or `python -m <module>`. In the Win
 flashes up; helper modules run as `KAZ.exe --module <module> ...` (dispatched in app.main.main).
 """
 from __future__ import annotations
+import ntpath
 import sys
-from pathlib import Path
 
 FROZEN = bool(getattr(sys, "frozen", False))
 
 
 def _exe() -> str:
-    return str(Path(sys.executable).with_name("KAZ.exe")) if FROZEN else sys.executable
+    # The frozen build is Windows-only and its paths use backslashes, so use ntpath even when this module is
+    # imported on a Linux host (cross-platform test runs). Path() would treat "C:\\..." as one filename there.
+    return ntpath.join(ntpath.dirname(sys.executable), "KAZ.exe") if FROZEN else sys.executable
 
 
 def kaz_command(*args: str) -> list[str]:

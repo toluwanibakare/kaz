@@ -52,21 +52,120 @@ class WakeWordListener:
         except ImportError:
             return False
 
+    @staticmethod
+    def is_vad_fallback_available() -> bool:
+        """Return True if sounddevice and Silero VAD are available for STT wake-word fallback."""
+        try:
+            import sounddevice  # noqa: F401
+            from app.audio.vad import SileroVAD  # noqa: F401
+            return True
+        except Exception:
+            return False
+
     @property
     def is_running(self) -> bool:
         return self._running
 
     def _build_default_detector(self) -> Optional[Callable[[np.ndarray], dict[str, float]]]:
-        if not self.is_available():
+        if self.is_available():
+            try:
+                from openwakeword.model import Model  # type: ignore[import-not-found]
+
+                self._oww_model = Model(wakeword_models=[self.model_name])
+                return self._oww_model.predict
+            except Exception as exc:
+                logger.warning("Failed to initialize openwakeword model %r: %s", self.model_name, exc)
+                self._oww_model = None
+        return self._build_vad_stt_detector()
+
+    def _build_vad_stt_detector(self) -> Optional[Callable[[np.ndarray], dict[str, float]]]:
+        """Fallback wake-word detector using Silero VAD + SpeechRecognizer when openwakeword is absent."""
+        if not self.is_vad_fallback_available():
             return None
         try:
-            from openwakeword.model import Model  # type: ignore[import-not-found]
+            import queue
+            import re
+            import tempfile
+            import threading
+            import wave
+            from app.audio.vad import SileroVAD
 
-            self._oww_model = Model(wakeword_models=[self.model_name])
-            return self._oww_model.predict
+            vad = SileroVAD(threshold=0.5, sample_rate=self.sample_rate)
+            speech_buf: list[np.ndarray] = []
+            in_speech = False
+            silence_chunks = 0
+            audio_q: queue.Queue[bytes] = queue.Queue(maxsize=4)
+            wake_re = re.compile(r"\b(?:hey|hi|ok|okay)?\s*(?:kaz|cars|caz|kas)\b", re.IGNORECASE)
+
+            def _worker() -> None:
+                from app.audio.stt import SpeechRecognizer
+                stt = SpeechRecognizer()
+                while self._running:
+                    try:
+                        pcm = audio_q.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    try:
+                        with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
+                            with wave.open(tmp.name, "wb") as wf:
+                                wf.setnchannels(1)
+                                wf.setsampwidth(2)
+                                wf.setframerate(self.sample_rate)
+                                wf.writeframes(pcm)
+                            if self._loop and self._loop.is_running():
+                                fut = asyncio.run_coroutine_threadsafe(stt.transcribe(tmp.name), self._loop)
+                                text = (fut.result(timeout=8.0) or "").strip()
+                            else:
+                                text = asyncio.run(stt.transcribe(tmp.name)).strip()
+                        if text and wake_re.search(text):
+                            now = self._clock()
+                            if (now - self._last_trigger_at) >= self.cooldown_seconds:
+                                self._last_trigger_at = now
+                                self._invoke_callback("hey_kaz", 1.0)
+                    except Exception as exc:
+                        logger.debug("Wake word STT fallback error: %s", exc)
+
+            def _detect_vad(audio: np.ndarray) -> dict[str, float]:
+                nonlocal in_speech, silence_chunks, speech_buf
+                # Silero expects 512-sample windows at 16kHz
+                prob = 0.0
+                for start in range(0, len(audio) - 511, 512):
+                    prob = max(prob, vad.process_chunk(audio[start : start + 512]))
+                if prob >= 0.5:
+                    in_speech = True
+                    silence_chunks = 0
+                    speech_buf.append(audio.copy())
+                    # Cap buffered wake utterance at ~2.4s (30 * 80ms)
+                    if len(speech_buf) >= 30:
+                        pcm = np.concatenate(speech_buf).tobytes()
+                        speech_buf.clear()
+                        in_speech = False
+                        try:
+                            audio_q.put_nowait(pcm)
+                        except queue.Full:
+                            pass
+                elif in_speech:
+                    silence_chunks += 1
+                    speech_buf.append(audio.copy())
+                    if silence_chunks >= 5:
+                        if len(speech_buf) >= 4:
+                            pcm = np.concatenate(speech_buf).tobytes()
+                            try:
+                                audio_q.put_nowait(pcm)
+                            except queue.Full:
+                                pass
+                        speech_buf.clear()
+                        in_speech = False
+                        silence_chunks = 0
+                return {}
+
+            t = threading.Thread(target=_worker, name="kaz-wake-stt", daemon=True)
+            self._worker_thread = t
+            t.start()
+            logger.info("Wake word listener using built-in Silero VAD + STT fallback ('Hey KAZ').")
+            return _detect_vad
         except Exception as exc:
-            logger.warning("Failed to initialize openwakeword model %r: %s", self.model_name, exc)
-            self._oww_model = None
+            logger.warning("Failed to initialize VAD+STT wake word fallback: %s", exc)
             return None
 
     def _invoke_callback(self, label: str, score: float) -> None:
@@ -132,15 +231,18 @@ class WakeWordListener:
         except RuntimeError:
             self._loop = None
 
+        self._running = True
         if self._detector is None:
             self._detector = self._build_default_detector()
         if self._detector is None:
+            self._running = False
             logger.info("Wake word listener disabled: openwakeword/sounddevice unavailable.")
             return False
 
         try:
             import sounddevice as sd  # type: ignore[import-not-found]
         except ImportError:
+            self._running = False
             logger.info("Wake word listener disabled: sounddevice unavailable.")
             return False
 
@@ -158,7 +260,6 @@ class WakeWordListener:
                 callback=_audio_callback,
             )
             self._stream.start()
-            self._running = True
             return True
         except Exception as exc:
             logger.warning("Failed to start wake word audio stream: %s", exc)

@@ -727,7 +727,8 @@ async def process_user_command(cmd: str, overlay, tts, reg, router) -> str:
             return msg
 
     # Data usage and data plans ("how much data have I used", "set my data plan to 10 GB").
-    if get_config().get("data_guard.enabled", True):
+    from app.desktop import data_usage as _data_usage
+    if _data_usage.IS_WINDOWS and get_config().get("data_guard.enabled", True):
         from app.tools.data_guard import parse_data_command
         data_args = parse_data_command(low)
         if data_args:
@@ -1177,6 +1178,7 @@ async def handle_start(args):
         from app.core import control
         ctx = await _build_context()
         stop = asyncio.Event()
+        wake_listener = None
 
         async def on_command(cmd: str) -> str:
             if cmd == "toggle":
@@ -1197,6 +1199,34 @@ async def handle_start(args):
                 try:
                     data = _json.loads(cmd[14:])
                     saved = save_settings_payload(SettingsUpdate(**data))
+                    new_cfg = get_config()
+                    if "hotkey.key" in (data.get("config") or {}):
+                        # Re-bind on the running platform: GNOME custom keybinding on Linux, Win32 on Windows.
+                        if sys.platform in ("win32", "cygwin"):
+                            from app.desktop.windows_hotkey import WindowsHotkeyManager
+                            _start_windows_hotkey(WindowsHotkeyManager(key=new_cfg.hotkey), ctx)
+                        else:
+                            from app.desktop.hotkey import HotkeyManager
+                            await HotkeyManager(key=new_cfg.hotkey).register()
+                    if "wake_word.enabled" in (data.get("config") or {}) or "wake_word.threshold" in (data.get("config") or {}):
+                        nonlocal wake_listener
+                        if wake_listener is not None:
+                            wake_listener.stop()
+                            wake_listener = None
+                        if new_cfg.get("wake_word.enabled", False):
+                            from app.audio.wake_word import WakeWordListener
+                            loop = asyncio.get_running_loop()
+                            def _on_wake():
+                                if _session_task and not _session_task.done():
+                                    return
+                                asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop)
+                            wake_listener = WakeWordListener(
+                                on_wake=_on_wake,
+                                model_name=new_cfg.get("wake_word.model_name", "hey_jarvis"),
+                                threshold=float(new_cfg.get("wake_word.threshold", 0.5)),
+                                cooldown_seconds=float(new_cfg.get("wake_word.cooldown_seconds", 2.5)),
+                            )
+                            wake_listener.start()
                     return _json.dumps(saved)
                 except Exception as e:
                     return _json.dumps({"error": str(e)})
@@ -1291,20 +1321,24 @@ async def handle_start(args):
         asyncio.create_task(schedule_watcher_alerts())
         from app.tools.proactive import watch_proactive_pa
         asyncio.create_task(watch_proactive_pa(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
-        if cfg.get("clipboard_history.enabled", True):
-            from app.desktop.clipboard_watch import watch_clipboard
-            from app.tools.clipboard import history_store
-            asyncio.create_task(watch_clipboard(history_store()))
-        if cfg.get("data_guard.enabled", True):
-            from app.tools.data_guard import watch_data_usage
-            asyncio.create_task(watch_data_usage(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
+        if sys.platform in ("win32", "cygwin"):   # both watchers are Windows-only for now
+            if cfg.get("clipboard_history.enabled", True):
+                from app.desktop.clipboard_watch import watch_clipboard
+                from app.tools.clipboard import history_store
+                asyncio.create_task(watch_clipboard(history_store()))
+            if cfg.get("data_guard.enabled", True):
+                from app.tools.data_guard import watch_data_usage
+                asyncio.create_task(watch_data_usage(tts=ctx.tts, overlay=ctx.overlay, is_quiet=is_quiet))
 
-        wake_listener = None
         if cfg.get("wake_word.enabled", False):
             from app.audio.wake_word import WakeWordListener
             loop = asyncio.get_running_loop()
+            def _on_wake():
+                if _session_task and not _session_task.done():
+                    return
+                asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop)
             wake_listener = WakeWordListener(
-                on_wake=lambda: asyncio.run_coroutine_threadsafe(_toggle_session(ctx), loop),
+                on_wake=_on_wake,
                 model_name=cfg.get("wake_word.model_name", "hey_jarvis"),
                 threshold=float(cfg.get("wake_word.threshold", 0.5)),
                 cooldown_seconds=float(cfg.get("wake_word.cooldown_seconds", 2.5)),

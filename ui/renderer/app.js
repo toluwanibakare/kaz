@@ -153,6 +153,36 @@ const settingsMsg = document.getElementById("settings-msg");
 const EYE_OPEN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_CLOSED = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.8 21.8 0 0 1 5.06-5.94M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
+document.querySelectorAll("#settings [data-hotkey]").forEach((inp) => {
+  let prev = "";
+  inp.style.cursor = "pointer";
+  inp.addEventListener("focus", () => {
+    prev = inp.value;
+    inp.value = "Press keys... (Esc to cancel)";
+  });
+  inp.addEventListener("blur", () => {
+    if (inp.value.startsWith("Press keys")) inp.value = prev;
+  });
+  inp.addEventListener("keydown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") { inp.value = prev; inp.blur(); return; }
+    if (["Meta", "Control", "Alt", "Shift", "OS", "Super"].includes(e.key)) return;
+    const mods = [];
+    if (e.metaKey) mods.push("Super");
+    if (e.ctrlKey) mods.push("Ctrl");
+    if (e.altKey) mods.push("Alt");
+    if (e.shiftKey) mods.push("Shift");
+    let key = e.key;
+    if (key === " ") key = "Space";
+    else if (key.length === 1) key = key.toUpperCase();
+    const combo = [...mods, key].join("+");
+    prev = combo;
+    inp.value = combo;
+    inp.blur();
+  });
+});
+
 document.querySelectorAll("#settings .spw").forEach((wrap) => {
   const inp = wrap.querySelector("input");
   const eye = document.createElement("button");

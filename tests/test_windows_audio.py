@@ -2,12 +2,16 @@
 capture and the meeting recorder. Audio devices are faked; the live checks are in docs/WINDOWS_PORT.md."""
 import asyncio
 import json
+import sys
 import wave
 
 import numpy as np
 import pytest
 
 from app.audio import loopback_windows as lw
+
+# Device-dependent tests below exercise the Windows WASAPI/PyAudioWPatch paths and assume a Windows host.
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows WASAPI loopback host only")
 
 
 def _pcm(x: np.ndarray) -> bytes:
@@ -69,6 +73,7 @@ def test_recorder_with_no_inputs_writes_nothing(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+@windows_only
 def test_copilot_capture_uses_loopback_on_windows(tmp_path, monkeypatch):
     from app.copilot import capture
     monkeypatch.setattr(capture, "IS_WINDOWS", True)
@@ -120,6 +125,7 @@ def test_meeting_stop_signals_recorder_and_needs_audio(tmp_path, meeting_win, mo
     assert not ok and "empty" in msg
 
 
+@windows_only
 def test_meeting_start_refuses_without_devices(meeting_win, monkeypatch):
     monkeypatch.setattr(lw, "mic_device", lambda: None)
     monkeypatch.setattr(lw, "loopback_device", lambda: None)

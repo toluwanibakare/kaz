@@ -71,7 +71,7 @@
         <label class="sf">What KAZ calls you<input type="text" data-cfg="assistant.user_name" placeholder="Boss"></label>
         <label class="sf">City (optional)<input type="text" data-cfg="location.city" placeholder="Auto-detect"></label>
         <label class="sf">Country (optional)<input type="text" data-cfg="location.country" placeholder="Auto-detect"></label>
-        <label class="sf">Global Hotkey<input type="text" data-cfg="hotkey.key" placeholder="Super+Space"></label>
+        <label class="sf">Global Hotkey (click &amp; press keys)<input type="text" data-cfg="hotkey.key" data-hotkey="1" readonly placeholder="Click and press keys"></label>
         <label class="sf">Default Browser<input type="text" data-cfg="browser.default" placeholder="brave-browser"></label>
         <label class="sc"><span>Speak typed replies</span><input type="checkbox" data-cfg="typing.speak_replies"></label>
         <label class="sc"><span>GNOME desktop toasts</span><input type="checkbox" data-cfg="notifications.desktop_toasts"></label>
@@ -104,6 +104,7 @@
         <label class="sf">Follow-up Q&amp;As<input type="number" min="0" max="20" data-cfg="copilot.followup_context" placeholder="5"></label>
         <label class="sf">Screen Assist<select data-cfg="copilot.screen_assist"><option value="smart">smart</option><option value="manual">manual</option><option value="off">off</option></select></label>
         <label class="sf">CV File Path<input type="text" data-cfg="copilot.cv_path" placeholder="/path/to/cv.pdf"></label>
+        <label class="sf">Hide Hotkey (click &amp; press keys)<input type="text" data-cfg="copilot.hide_hotkey" data-hotkey="1" readonly placeholder="Click and press keys"></label>
       </div>
       <div class="stab" data-pane="mail">
         <label class="sf">IMAP Host<input type="text" data-env="EMAIL_HOST" placeholder="imap.gmail.com"></label>

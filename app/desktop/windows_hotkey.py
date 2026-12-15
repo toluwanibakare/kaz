@@ -30,8 +30,11 @@ MOD_ALT = 0x0001
 
 VK_SPACE = 0x20
 
-# Window procedure type: HWND, UINT, WPARAM, LPARAM -> LRESULT
-_WNDPROC = ctypes.WINFUNCTYPE(
+# Window procedure type: HWND, UINT, WPARAM, LPARAM -> LRESULT.
+# WINFUNCTYPE exists only on Windows; fall back to CFUNCTYPE so importing this module on Linux (cross-platform
+# tooling/test discovery) does not raise. All real use is still gated to sys.platform == "win32".
+_WINFUNCTYPE = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
+_WNDPROC = _WINFUNCTYPE(
     ctypes.c_ssize_t,
     ctypes.wintypes.HWND,
     ctypes.wintypes.UINT,
