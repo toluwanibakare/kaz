@@ -29,12 +29,14 @@ import json
 import os
 from pathlib import Path
 
+from app.core.config import USER_CONFIG_DIR
+
 import httpx
 
 from .models import Message
 
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1"
-DEFAULT_TOKEN_FILE = Path.home() / ".config" / "kaz-ai" / "gmail-token.json"
+DEFAULT_TOKEN_FILE = USER_CONFIG_DIR / "gmail-token.json"
 READ_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 
 

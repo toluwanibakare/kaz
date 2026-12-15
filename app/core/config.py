@@ -1,23 +1,77 @@
 """Configuration system for KAZ AI.
 
 Loads config/config.yaml + config/applications.yaml + env overrides.
-Supports ~/.config/kaz-ai/config.yaml user override and env vars.
+Supports platform-appropriate user config dir:
+- Linux/macOS: ~/.config/kaz-ai/
+- Windows: %APPDATA%\\KAZ AI\\
 """
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict
 import yaml
 from dotenv import load_dotenv
 
 load_dotenv()
+from app.setup.credentials import load_into_env   # noqa: E402  keys saved by `kaz-ai setup`; env and .env win
+load_into_env()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = PROJECT_ROOT / "config" / "config.yaml"
 APP_CONFIG = PROJECT_ROOT / "config" / "applications.yaml"
-USER_CONFIG_DIR = Path.home() / ".config" / "kaz-ai"
+
+
+def _app_data_dir() -> Path:
+    """Return the platform-appropriate application data directory.
+
+    Linux/macOS: ~/.config/kaz-ai/
+    Windows:     %APPDATA%\\KAZ AI\\
+    """
+    if sys.platform in ("win32", "cygwin"):
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "KAZ AI"
+    return Path.home() / ".config" / "kaz-ai"
+
+
+def _app_local_dir() -> Path:
+    """Return the platform-appropriate local application data directory.
+
+    Linux/macOS: ~/.local/share/kaz-ai/
+    Windows:     %LOCALAPPDATA%\\KAZ AI\\
+    """
+    if sys.platform in ("win32", "cygwin"):
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "KAZ AI"
+    return Path.home() / ".local" / "share" / "kaz-ai"
+
+
+USER_CONFIG_DIR = _app_data_dir()
 USER_CONFIG = USER_CONFIG_DIR / "config.yaml"
+
+LEGACY_DATA_DIR = Path.home() / ".local" / "share" / "kaz-ai"   # where Windows builds kept data before the move
+
+
+def _resolve_data_dir() -> Path:
+    r"""The folder for KAZ's own data (database, logs, voices, tokens). On Windows, data left in the old
+    Linux-style folder is moved to %LOCALAPPDATA%\KAZ AI with one folder rename, so it moves whole or not at
+    all: while any KAZ is running it holds files open, the rename fails, and the old folder stays in use until a
+    later start. Set KAZ_NO_MIGRATE=1 to skip the move (tests do)."""
+    new = _app_local_dir()
+    if new == LEGACY_DATA_DIR or new.exists() or not LEGACY_DATA_DIR.is_dir():
+        return new
+    if os.environ.get("KAZ_NO_MIGRATE"):
+        return LEGACY_DATA_DIR
+    try:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(LEGACY_DATA_DIR, new)
+        return new
+    except OSError:
+        return LEGACY_DATA_DIR
+
+
+DATA_DIR = _resolve_data_dir()
 
 def _load_yaml(path: Path) -> Dict[str, Any]:
     if not path.exists():
@@ -99,7 +153,17 @@ class Config:
 
     @property
     def hotkey(self) -> str:
-        return self.get("hotkey.key", "Super+Space")
+        key = self.get("hotkey.key", "Super+Space")
+        # Windows reserves Win+Space (keyboard layout switch), so RegisterHotKey always fails for it.
+        if sys.platform == "win32" and key.replace(" ", "").lower() in ("super+space", "win+space"):
+            return "Win+Alt+Space"
+        return key
+
+    @property
+    def hotkey_spoken(self) -> str:
+        """The hotkey as KAZ says it: "Super and Space", "Windows, Alt and Space"."""
+        parts = [{"win": "Windows", "super": "Super"}.get(p.strip().lower(), p.strip()) for p in self.hotkey.split("+")]
+        return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
     @property
     def ai_host(self) -> str:
@@ -107,7 +171,9 @@ class Config:
 
     @property
     def db_path(self) -> Path:
-        return Path(self.get("memory.db_path", "~/.local/share/kaz-ai/kaz-ai.db")).expanduser()
+        return Path(
+            self.get("memory.db_path", str(DATA_DIR / "kaz-ai.db"))
+        ).expanduser()
 
 # singleton
 _config: Config | None = None

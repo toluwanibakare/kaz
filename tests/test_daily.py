@@ -24,3 +24,23 @@ def test_gmail_url_encodes_everything():
 async def test_system_status_reads_this_machine():
     ok, msg = await daily.system_status(daily.SystemStatusArgs(what="all"))
     assert ok and "Battery" in msg and "memory" in msg and "Storage" in msg
+
+
+def test_briefing_time_has_no_platform_specific_format(monkeypatch):
+    """`%-I` only works on Linux strftime; on Windows it raised 'Invalid format string' and the briefing failed."""
+    import datetime
+    import sys
+
+    class FixedDateTime(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 7, 14, 5)
+
+    monkeypatch.setattr(daily.datetime, "datetime", FixedDateTime)
+    for mod in ("app.tools.weather", "app.memory.calendar", "app.memory.tasks", "app.watcher",
+                "app.inbox.triage", "app.tools.timer_alarm"):
+        monkeypatch.setitem(sys.modules, mod, None)   # every optional section is skipped: no network, no real data
+    import asyncio
+    ok, text = asyncio.run(daily.daily_briefing(daily.BriefingArgs()))
+    assert ok
+    assert "It's Monday, December 7, 2:05 PM." in text

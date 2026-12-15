@@ -13,4 +13,7 @@ contextBridge.exposeInMainWorld("kaz", {
   askSelection: (payload) => ipcRenderer.send("ui:ask", payload),
   setAlwaysOnTop: (on) => ipcRenderer.send("ui:always-on-top", !!on),
   copyText: (t) => ipcRenderer.send("ui:copy", t),
+  openSettings: () => ipcRenderer.send("ui:settings"),
+  loadSettings: () => ipcRenderer.invoke("ui:settings-load"),
+  saveSettings: (payload) => ipcRenderer.invoke("ui:settings-save", payload),
 });

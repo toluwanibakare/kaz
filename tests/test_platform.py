@@ -45,6 +45,7 @@ def test_custom_platform_adapter_registration():
 
 
 def test_config_user_name_and_creator(monkeypatch):
+    monkeypatch.delenv("KAZ_USER_NAME", raising=False)   # a local .env may set it
     cfg = Config({"assistant": {"name": "KAZ AI", "creator": "TMB", "user_name": "Alex"}})
     assert cfg.user_name == "Alex"
     assert cfg.creator_name == "TMB"

@@ -24,10 +24,12 @@ from typing import Optional
 import httpx
 from pydantic import BaseModel, Field
 
+from app.core.config import DATA_DIR
+
 log = logging.getLogger("kaz-ai.whatsapp")
 
-PROFILE_DIR = Path.home() / ".local" / "share" / "kaz-ai" / "whatsapp-profile"
-STATE_FILE = Path.home() / ".local" / "share" / "kaz-ai" / "whatsapp_browser.json"
+PROFILE_DIR = DATA_DIR / "whatsapp-profile"
+STATE_FILE = DATA_DIR / "whatsapp_browser.json"
 CDP_PORT = 9222
 IDLE_CLOSE_SECONDS = 20 * 60   # disconnect our Playwright handle after 20 min idle (the browser + session stay up)
 

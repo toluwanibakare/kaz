@@ -2,7 +2,7 @@
 from __future__ import annotations
 from pathlib import Path
 from pydantic import BaseModel
-import subprocess, shutil
+import os, subprocess, shutil, sys
 
 class ListFilesArgs(BaseModel):
     path: str = "~/Downloads"
@@ -44,7 +44,10 @@ async def open_file(args: OpenFileArgs):
     p = Path(args.path).expanduser()
     if not p.exists():
         return False, f"File not found: {p}"
-    subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if sys.platform == "win32":
+        os.startfile(str(p))  # the file's default app, like xdg-open
+    else:
+        subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True, f"Opened {p}"
 
 async def create_file(args: CreateFileArgs):

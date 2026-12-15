@@ -219,3 +219,24 @@ def test_copilot_config_defaults():
     assert cfg.get("copilot.screen_assist", None) == "smart"
     assert cfg.get("copilot.language", None) == "en"
     assert cfg.get("copilot.followup_context", None) == 5
+
+
+def test_router_answers_get_the_copilot_system_prompt():
+    """The short-answer rules must reach the real router, not only the mock provider."""
+    from app.ai.provider import AIResponse
+    from app.copilot.answer import SYSTEM_PROMPT
+    calls = []
+
+    class Router:
+        async def generate_fast(self, prompt, **kw):
+            calls.append(kw)
+            return AIResponse(text="Spoken answer.")
+
+        async def generate_reasoning(self, prompt, **kw):
+            calls.append(kw)
+            return AIResponse(text="Code answer.")
+
+    answerer = CopilotAnswerer(router=Router())
+    asyncio.run(answerer.answer(detect("How would you prevent duplicate payments?")))
+    asyncio.run(answerer.answer(detect("Write a function that returns unique IDs from a list.")))
+    assert [c.get("system") for c in calls] == [SYSTEM_PROMPT, SYSTEM_PROMPT]

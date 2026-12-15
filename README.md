@@ -6,6 +6,8 @@
 
 Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modular platform layer (`app/platform/`) so anyone can port and extend KAZ for other Linux distributions, desktop environments, macOS, Windows, or edge devices.
 
+**Windows 10/11** is supported too, with a setup window, tray icon and installer. The Windows port was contributed by Olanrewaju Olamide ([@olamzyweb](https://github.com/olamzyweb)); see [docs/WINDOWS_PORT.md](docs/WINDOWS_PORT.md).
+
 ---
 
 ## What KAZ Can Do
@@ -20,6 +22,8 @@ Currently built and tested for **Fedora Linux (GNOME + Wayland)**, with a modula
 - **Deadline Watcher** (`app/watcher/`): A config-driven list of domains, subscriptions, grants, hackathons and exams. The morning briefing flags what is overdue or due soon, and a daily HUD alert fires at the briefing time. Add your real items in `~/.config/kaz-ai/config.yaml`.
 - **Meeting Notes** (`app/meetings/`): Say "summarise the meeting" after a recording to transcribe it and extract decisions, action items with owners, and open questions, saved as markdown and stored in memory.
 - **Voice Notes to Tasks** (`app/voicenotes/`): Say "take a voice note" or press `Super+N` to record a short note, transcribe it, and create a task, with a due date when one was stated.
+- **Clipboard History** (Windows): Ask for text you copied earlier: *"what did I copy earlier"*, *"copy the link I copied before"*, *"paste the email I copied"*, search, clear or pause. Text only, kept on the PC; copies password managers mark private are skipped, and copied text is never sent to a cloud model. See [docs/CLIPBOARD_HISTORY.md](docs/CLIPBOARD_HISTORY.md).
+- **Data Guard** (Windows): *"how much data have I used today"*, *"what's using my data"*, *"set my data plan to 10 GB, renews on the 5th"*, *"how much data do I have left"*. Usage per network and per app from Windows' own records, a plan per network, and alerts at 80% and 100% and when one app burns through data on a metered connection. See [docs/DATA_GUARD.md](docs/DATA_GUARD.md).
 - **Messaging & Email**: Pre-filled Gmail drafts and email sending (confirmation-gated), plus WhatsApp messaging and call initiation with contact disambiguation and confirmation.
 - **Spotify Integration**: Search and play songs, artists, albums, or playlists on Spotify.
 - **Electron HUD & System Monitor**: Floating status pill (`ui/`) plus proactive alerts for battery level, charger state, Wi-Fi, USB devices, and posture break reminders.
@@ -95,9 +99,11 @@ ollama pull gemma3:4b
 #### Local STT / TTS
 
 - **Whisper (`faster-whisper`)**: downloads the `base.en` model automatically on first run.
-- **Piper TTS**: downloads the configured voice (default `en_GB-cori-high`) to `~/.local/share/kaz-ai/voices/` on first run.
+- **Piper TTS**: downloads the configured voice (default `en_GB-cori-medium`, already bundled in the Windows build) to `~/.local/share/kaz-ai/voices/` on first run.
 
 ### 3. Add Your API Keys (`.env`)
+
+On Windows you can skip `.env`: `kaz-ai setup` opens a setup window that checks each key and stores it in Windows Credential Manager (it opens by itself on the first `kaz-ai start` when no keys are set). See [docs/WINDOWS_PORT.md](docs/WINDOWS_PORT.md#setup-window-and-api-keys).
 
 Copy the example environment file and add your own keys:
 
@@ -225,7 +231,7 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 - **Typed Commands & Quick Chips**: Tap the keyboard icon to type commands (or tap any quick chip such as *Daily briefing*, *Read unread emails*, *List my follow-ups*, *End of day wrap-up*, or *Start interview copilot*). Use the **Speaker** button in the top bar to toggle whether typed replies are also spoken aloud on your phone.
 - **Full PA Tools on Mobile**: Everything KAZ can do on your laptop works from your phone too, including unread email triage, calendar sync, contact/follow-up tracking, starting/stopping Interview Copilot, and chained multi-step commands (`"and then"`).
 - **Music & Volume Control**: When music is playing on your laptop, the music bar appears with **Previous**, **Play/Pause**, **Next**, and a **Volume** slider.
-- **Screenshots**: Asking KAZ to take a screenshot attaches a thumbnail in the mobile chat so you can inspect your laptop screen from your phone.
+- **Screenshots**: Asking KAZ to take a screenshot attaches a thumbnail in the mobile chat so you can inspect your laptop screen from your phone. Tap it for the full image, then **Share** (the phone's share sheet: Save Image, WhatsApp and so on) or **Save** (downloads the PNG).
 - **Notifications**: Tap the **Bell** icon in the top bar to enable Web Push alerts (such as morning briefings configured under `briefing.time` in `config/config.yaml` and system alerts).
 - **Sleep / Wake**: Tap the **Power** button in the top bar to put KAZ into standby or wake it remotely.
 
@@ -262,6 +268,7 @@ It listens on `127.0.0.1:8765` only and uses **Tailscale Serve** for private HTT
 - *"What's on my calendar today?"*
 - *"What is the weather today?"*
 - *"Convert 100 USD to EUR"*
+- *"What did I copy earlier?"* / *"Copy the link I copied before"* (Windows)
 - *"Remember that I prefer dark mode and concise answers"*
 - *"Shut down KAZ"* (enters standby until you press `Super+Space`)
 
@@ -290,14 +297,14 @@ kaz/
 └── tests/                   Unit and integration tests
 ```
 
-KAZ is designed so contributors can add support for **other Linux distros (Ubuntu, Arch, KDE, Sway, Hyprland, X11), macOS, Windows, or ARM/Raspberry Pi devices** without rewriting core AI or tool logic. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement and register a new `PlatformAdapter` in `app/platform/`.
+KAZ is designed so contributors can add support for **other Linux distros (Ubuntu, Arch, KDE, Sway, Hyprland, X11), macOS, or ARM/Raspberry Pi devices** without rewriting core AI or tool logic; the Windows port (`app/platform/windows.py`) is a worked example. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to implement and register a new `PlatformAdapter` in `app/platform/`.
 
 ---
 
 ## Safety & Privacy
 
 - **No raw shell execution by the LLM**: Every tool call goes through `ToolRegistry.call()` and `permission_for()` (`SAFE`, `CONFIRMATION_REQUIRED`, or `BLOCKED`).
-- **Local-first defaults**: Conversations, tasks, calendar, and journal stay in local SQLite (`~/.local/share/kaz-ai/kaz-ai.db`). Cloud providers are only used when their API keys are present in `.env` and `privacy.cloud_ai` is enabled.
+- **Local-first defaults**: Conversations, tasks, calendar, and journal stay in local SQLite (`~/.local/share/kaz-ai/kaz-ai.db`; `%LOCALAPPDATA%\KAZ AI\kaz-ai.db` on Windows). Cloud providers are only used when their API keys are present in `.env` and `privacy.cloud_ai` is enabled.
 
 ---
 

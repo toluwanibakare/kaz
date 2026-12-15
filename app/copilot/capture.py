@@ -2,19 +2,23 @@
 
 Captures what the machine plays (the interviewer's voice in a call), never the
 microphone. On PipeWire/PulseAudio the monitor of the default sink is the
-source; the same shape as app.audio.microphone (pactl plus ffmpeg).
+source; the same shape as app.audio.microphone (pactl plus ffmpeg). On Windows
+the WASAPI loopback of the default output is the source (app.audio.loopback_windows).
 """
 from __future__ import annotations
 import asyncio
 import os
 import shutil
 import subprocess
+import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
 CHUNK_SECONDS_DEFAULT = 4
+IS_WINDOWS = sys.platform == "win32"
 
 
 @dataclass
@@ -34,6 +38,9 @@ def _pactl(args: list[str]) -> str:
 
 def list_monitors() -> list[MonitorInfo]:
     """All monitor sources, from pactl. Empty list when PipeWire/Pulse is absent."""
+    if IS_WINDOWS:
+        name = default_monitor()
+        return [MonitorInfo(name=name, is_default=True)] if name else []
     if not shutil.which("pactl"):
         return []
     try:
@@ -59,6 +66,10 @@ def list_monitors() -> list[MonitorInfo]:
 
 def default_monitor() -> Optional[str]:
     """Monitor of the default sink, or None when it cannot be found."""
+    if IS_WINDOWS:
+        from app.audio.loopback_windows import loopback_device
+        dev = loopback_device()
+        return dev["name"] if dev else None
     if not shutil.which("pactl"):
         return None
     try:
@@ -81,6 +92,13 @@ def default_monitor() -> Optional[str]:
 
 def check_capture_available() -> tuple[bool, str]:
     """(ok, message) for the live capture path. Honest about what is missing."""
+    if IS_WINDOWS:
+        try:
+            import pyaudiowpatch  # noqa: F401
+        except ImportError:
+            return False, "PyAudioWPatch not installed, live capture on Windows needs it (pip install PyAudioWPatch)"
+        monitor = default_monitor()
+        return (True, f"Ready, capturing {monitor}") if monitor else (False, "No speakers or headphones found to capture from")
     if not shutil.which("ffmpeg"):
         return False, "ffmpeg not found, live capture needs it"
     if not shutil.which("pactl") and not shutil.which("pw-record"):
@@ -103,7 +121,7 @@ class MonitorCapture:
                  workdir: Optional[str] = None, max_kept: int = 30):
         self.monitor = monitor or default_monitor()
         self.chunk_seconds = max(1, int(chunk_seconds))
-        self.workdir = Path(workdir or "/tmp/kaz-ai-copilot")
+        self.workdir = Path(workdir or Path(tempfile.gettempdir()) / "kaz-ai-copilot")
         self.workdir.mkdir(parents=True, exist_ok=True)
         self.max_kept = max(1, int(max_kept))
         self._seq = 0
@@ -124,6 +142,13 @@ class MonitorCapture:
         """Record one chunk. None when stopped, or when ffmpeg/pactl is missing."""
         if self._stopped or not self.monitor:
             return None
+        if IS_WINDOWS:
+            from app.audio.loopback_windows import record_loopback
+            self._seq += 1
+            path = record_loopback(self.chunk_seconds, self.workdir / f"chunk-{self._seq:05d}.wav")
+            if path:
+                self._prune()
+            return path
         if not shutil.which("ffmpeg"):
             return None
         self._seq += 1

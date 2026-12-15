@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Set up KAZ</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.3' cy='.25' r='.9'%3E%3Cstop offset='0' stop-color='%237dd3fc'/%3E%3Cstop offset='.4' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='10' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#0a0a0f; --panel:#13131b; --panel2:#181822; --edge:rgba(255,255,255,.09); --edge2:rgba(255,255,255,.16); --fg:#f4f4f8; --muted:#9a9aab; --faint:#6c6c7d; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; --err:#f87171; --violet:#a78bfa; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { background:var(--bg); color:var(--fg); font:15px/1.5 "Segoe UI Variable Text","Segoe UI",-apple-system,"Inter",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  body { min-height:100vh; display:flex; flex-direction:column; }
+  main { flex:1; width:100%; max-width:520px; margin:0 auto; padding:34px 26px 20px; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+  .mark { width:34px; height:34px; border-radius:11px; background:radial-gradient(circle at 30% 25%, #7dd3fc, #38bdf8 38%, #7c3aed 100%); box-shadow:0 6px 24px rgba(56,189,248,.25); flex:none; }
+  .brand b { font-size:15px; letter-spacing:.14em; }
+  h1 { font-size:26px; line-height:1.2; font-weight:650; letter-spacing:-.01em; margin-bottom:8px; }
+  .lede { color:var(--muted); font-size:14px; margin-bottom:26px; }
+  .lede b { color:var(--fg); font-weight:600; }
+  section { margin-bottom:22px; }
+  h2 { font-size:12px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); margin:0 0 10px 2px; }
+  .card { background:var(--panel); border:1px solid var(--edge); border-radius:18px; padding:4px 18px; }
+  .field { padding:16px 0; border-top:1px solid var(--edge); }
+  .field:first-child { border-top:none; }
+  .top { display:flex; align-items:center; gap:8px; margin-bottom:3px; }
+  label { font-weight:600; font-size:14.5px; }
+  .tag { font-size:11px; font-weight:600; padding:2px 8px; border-radius:9999px; color:var(--muted); border:1px solid var(--edge2); }
+  .tag.rec { color:var(--accent); border-color:color-mix(in srgb,var(--accent) 45%,transparent); background:color-mix(in srgb,var(--accent) 10%,transparent); }
+  .get { margin-left:auto; font-size:13px; color:var(--accent); text-decoration:none; }
+  .get:hover { text-decoration:underline; }
+  .note { color:var(--muted); font-size:13px; margin-bottom:10px; }
+  .box { position:relative; display:flex; align-items:center; }
+  input { width:100%; height:44px; padding:0 14px; font:inherit; font-size:15px; color:var(--fg); background:var(--panel2); border:1px solid var(--edge); border-radius:12px; outline:none; transition:border-color .15s, box-shadow .15s; }
+  input::placeholder { color:var(--faint); letter-spacing:normal; font-size:14px; }
+  input:focus { border-color:color-mix(in srgb,var(--accent) 60%,transparent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent); }
+  input.key { padding-right:48px; font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:14px; }
+  input.key[type=password]:not(:placeholder-shown) { font-size:22px; letter-spacing:.2em; }
+  .eye { position:absolute; right:5px; width:36px; height:36px; display:grid; place-items:center; color:var(--muted); background:transparent; border:none; border-radius:9px; cursor:pointer; }
+  .eye:hover { color:var(--fg); background:rgba(255,255,255,.05); }
+  .eye:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .eye svg { width:19px; height:19px; }
+  .saved { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; color:var(--muted); }
+  .saved code { font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; color:var(--fg); font-size:12.5px; }
+  .saved .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); flex:none; }
+  .linkbtn { margin-left:auto; font:inherit; font-size:13px; color:var(--muted); background:none; border:none; cursor:pointer; padding:2px 4px; border-radius:6px; }
+  .linkbtn:hover { color:var(--err); }
+  .saved.removing { color:var(--err); }
+  .saved.removing .dot { background:var(--err); }
+  .saved.removing .linkbtn:hover { color:var(--fg); }
+  .status { margin-top:8px; font-size:13px; display:none; }
+  .status.show { display:block; }
+  .status.ok { color:var(--ok); } .status.warn { color:var(--warn); } .status.err { color:var(--err); }
+  details summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:14px 18px; background:var(--panel); border:1px solid var(--edge); border-radius:18px; color:var(--muted); font-size:14px; }
+  details summary::-webkit-details-marker { display:none; }
+  details summary svg { width:16px; height:16px; transition:transform .2s; }
+  details[open] summary { border-radius:18px 18px 0 0; border-bottom-color:transparent; }
+  details[open] summary svg { transform:rotate(90deg); }
+  details .card { border-top:none; border-radius:0 0 18px 18px; }
+  .banner { display:none; align-items:center; gap:12px; padding:13px 16px; margin-bottom:18px; border-radius:14px; font-size:13.5px; border:1px solid color-mix(in srgb,var(--accent) 35%,transparent); background:color-mix(in srgb,var(--accent) 8%,var(--bg)); }
+  .banner.show { display:flex; }
+  .banner.err { border-color:color-mix(in srgb,var(--err) 40%,transparent); background:color-mix(in srgb,var(--err) 8%,var(--bg)); }
+  .banner span { flex:1; }
+  footer { position:sticky; bottom:0; background:linear-gradient(to bottom, transparent, var(--bg) 26%); padding:26px 26px 22px; }
+  .actions { max-width:520px; margin:0 auto; display:flex; gap:10px; }
+  .btn { height:46px; padding:0 20px; display:inline-flex; align-items:center; justify-content:center; gap:9px; font:inherit; font-size:14.5px; font-weight:600; border-radius:9999px; cursor:pointer; border:1px solid var(--edge2); background:var(--panel); color:var(--fg); transition:background .15s, opacity .15s, transform .08s; }
+  .btn:hover { background:var(--panel2); }
+  .btn:active { transform:scale(.985); }
+  .btn:disabled { opacity:.55; cursor:default; transform:none; }
+  .btn[hidden], .saved[hidden] { display:none; }
+  .btn.primary { flex:1; color:#04131c; border-color:transparent; background:linear-gradient(135deg,#7dd3fc,#38bdf8); }
+  .btn.primary:hover { background:linear-gradient(135deg,#a5e2fd,#5cc8f9); }
+  .btn.small { height:34px; padding:0 14px; font-size:13px; }
+  .spin { width:16px; height:16px; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #done { display:none; text-align:center; padding:80px 26px; }
+  #done .mark { width:52px; height:52px; border-radius:16px; margin:0 auto 18px; }
+  #done p { color:var(--muted); margin-top:6px; }
+  body.finished main, body.finished footer { display:none; }
+  body.finished #done { display:block; }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation-duration:1.5s !important; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><div class="mark" aria-hidden="true"></div><b>KAZ</b></div>
+  <h1 id="title">Welcome. Let's set up KAZ.</h1>
+  <p class="lede">Keys are checked with their provider, then kept on this PC, encrypted in <b>Windows Credential Manager</b>. Skip any of them: KAZ also runs fully on this PC, just slower.</p>
+
+  <div class="banner" id="banner" role="status"><span id="bannertext"></span><button class="btn small" id="restart" type="button" hidden>Restart KAZ</button></div>
+
+  <section>
+    <h2>You</h2>
+    <div class="card"><div class="field">
+      <div class="top"><label for="name">What should KAZ call you?</label></div>
+      <div class="box"><input id="name" maxlength="40" autocomplete="nickname" placeholder="Your name"></div>
+      <div class="status" id="name-status"></div>
+    </div></div>
+  </section>
+
+  <section>
+    <h2>AI services</h2>
+    <div class="card" id="main-keys"></div>
+  </section>
+
+  <details id="more">
+    <summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Spotify (optional)</summary>
+    <div class="card" id="more-keys"></div>
+  </details>
+</main>
+
+<footer>
+  <div class="actions">
+    <button class="btn" id="skip" type="button">Continue without keys</button>
+    <button class="btn primary" id="save" type="button">Save</button>
+  </div>
+</footer>
+
+<div id="done" role="status">
+  <div class="mark" aria-hidden="true"></div>
+  <h1>You're all set.</h1>
+  <p>You can close this window. Run <b>kaz-ai setup</b> any time to change your keys.</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const token = (location.hash.match(/[#&]t=([\w-]+)/) || [])[1] || "";
+history.replaceState(null, "", location.pathname);   // keep the token out of the visible address
+const EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.9M6.6 6.6A17 17 0 0 0 2.5 12S6 19 12 19a9.6 9.6 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+let state = null, removing = new Set(), idemKey = null, saving = false;
+
+async function api(path, body, headers) {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Setup-Token": token,
+    "Content-Type": "application/json", ...(headers || {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || "HTTP " + r.status), { status: r.status });
+  return data;
+}
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g,
+  (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)));
+const dirty = () => { idemKey = null; };   // new data: the next save is a new action with a new key
+
+function fieldHtml(f) {
+  const id = f.env;
+  return `<div class="field" data-env="${id}">
+    <div class="top"><label for="${id}">${f.label}</label>${f.tag ? `<span class="tag${f.tag === "Recommended" ? " rec" : ""}">${f.tag}</span>` : ""}
+      ${f.url ? `<a class="get" href="${f.url}" target="_blank" rel="noopener noreferrer">Get a key</a>` : ""}</div>
+    ${f.note ? `<div class="note">${f.note}</div>` : ""}
+    <div class="box"><input class="key" id="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${f.saved ? "Paste a new key to replace it" : "Paste key"}">
+      <button class="eye" type="button" aria-label="Show ${f.label}" aria-pressed="false">${EYE_OPEN}</button></div>
+    <div class="saved" ${f.saved || f.from_env ? "" : "hidden"}><span class="dot"></span><span class="what"></span>${f.saved ? '<button class="linkbtn" type="button">Remove</button>' : ""}</div>
+    <div class="status"></div></div>`;
+}
+function savedLine(el, f) {
+  const what = el.querySelector(".what"), line = el.querySelector(".saved");
+  line.classList.toggle("removing", removing.has(f.env));
+  if (removing.has(f.env)) { what.textContent = "Will be removed when you save"; el.querySelector(".linkbtn").textContent = "Undo"; return; }
+  what.replaceChildren();
+  if (!f.saved) { what.textContent = "Using the key from .env"; }
+  else { const c = document.createElement("code"); c.textContent = f.hint; what.append("Saved ", c, f.from_env ? " · .env key in use" : ""); }
+  const b = el.querySelector(".linkbtn"); if (b) b.textContent = "Remove";
+}
+function render() {
+  $("name").value = state.name || "";
+  $("title").textContent = state.first_run ? "Welcome. Let's set up KAZ." : "KAZ settings";
+  $("skip").textContent = state.first_run ? "Continue without keys" : "Close";
+  const main = state.fields.filter((f) => !f.env.startsWith("SPOTIFY_")), more = state.fields.filter((f) => f.env.startsWith("SPOTIFY_"));
+  $("main-keys").innerHTML = main.map(fieldHtml).join(""); $("more-keys").innerHTML = more.map(fieldHtml).join("");
+  if (more.some((f) => f.saved)) $("more").open = true;
+  for (const f of state.fields) {
+    const el = document.querySelector(`[data-env="${f.env}"]`), input = el.querySelector("input"), eye = el.querySelector(".eye");
+    savedLine(el, f);
+    input.addEventListener("input", () => { dirty(); setStatus(el, ""); });
+    eye.onclick = () => {
+      const show = input.type === "password"; input.type = show ? "text" : "password";
+      eye.innerHTML = show ? EYE_CLOSED : EYE_OPEN; eye.setAttribute("aria-pressed", String(show));
+      eye.setAttribute("aria-label", (show ? "Hide " : "Show ") + f.label);
+    };
+    const rm = el.querySelector(".linkbtn");
+    if (rm) rm.onclick = () => { removing.has(f.env) ? removing.delete(f.env) : removing.add(f.env); dirty(); savedLine(el, f); };
+  }
+}
+function setStatus(el, text, kind) { const s = el.querySelector(".status"); s.textContent = text; s.className = "status" + (text ? " show " + kind : ""); }
+function banner(text, opts) {
+  $("bannertext").textContent = text; $("banner").className = "banner" + (text ? " show" : "") + (opts && opts.err ? " err" : "");
+  $("restart").hidden = !(opts && opts.restart);
+}
+function busy(btn, on, label) {
+  btn.disabled = on;
+  if (on) { btn.dataset.label = btn.textContent; btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${label}`; }
+  else if (btn.dataset.label) btn.textContent = btn.dataset.label;
+}
+
+$("name").addEventListener("input", () => { dirty(); setStatus($("name").closest(".field"), ""); });
+
+$("save").onclick = async () => {
+  if (saving) return;
+  const keys = {};
+  for (const f of state.fields) {
+    const v = document.getElementById(f.env).value.trim();
+    if (v) keys[f.env] = v; else if (removing.has(f.env)) keys[f.env] = null;
+  }
+  const name = $("name").value.trim(), body = { keys };
+  if (name !== (state.name || "")) {
+    if (!name) { setStatus($("name").closest(".field"), "Enter a name, or keep the one you had.", "err"); return; }
+    body.name = name;
+  }
+  if (!Object.keys(keys).length && body.name === undefined) { banner("Nothing to save yet: paste a key or change your name."); return; }
+  idemKey = idemKey || uuid();   // same key on a retry after a network failure
+  saving = true; busy($("save"), true, "Checking keys"); $("skip").disabled = true; banner("");
+  try {
+    const res = await api("/api/save", body, { "Idempotency-Key": idemKey });
+    idemKey = null;
+    const retry = Object.fromEntries(Object.entries(res.results).filter(([, r]) => r.status === "rejected").map(([env]) => [env, keys[env]]));
+    removing.clear();
+    state = await api("/api/state"); render();   // fresh saved hints; rejected keys stay in their box to fix
+    let rejected = 0, changed = res.name_saved ? 1 : 0;
+    for (const [env, r] of Object.entries(res.results)) {
+      const el = document.querySelector(`[data-env="${env}"]`), label = state.fields.find((f) => f.env === env).label;
+      if (r.status === "rejected") { setStatus(el, `${label} didn't accept this key. Check it and paste it again.`, "err"); el.querySelector("input").value = retry[env]; rejected++; continue; }
+      changed++;
+      setStatus(el, ...({ ok: ["Works. Saved.", "ok"], removed: ["Removed.", "ok"], unreachable: ["Saved, but it couldn't be checked right now.", "warn"] })[r.status]);
+    }
+    if (res.name_saved) setStatus($("name").closest(".field"), "Saved.", "ok");
+    if (rejected) banner(rejected === 1 ? "One key wasn't accepted. The others were saved." : "Some keys weren't accepted. The others were saved.", { err: true });
+    else if (changed && res.kaz_running) banner("Saved. Restart KAZ so it uses the new settings.", { restart: true });
+    else if (changed) { $("skip").textContent = "Finish"; banner("Saved. KAZ will use these the next time it starts."); }
+  } catch (e) {
+    banner(e.status ? e.message : "Couldn't reach the setup service. Press Save again to retry.", { err: true });
+  } finally {
+    saving = false; busy($("save"), false); $("skip").disabled = false;
+  }
+};
+
+$("restart").onclick = async () => {
+  busy($("restart"), true, "Restarting");
+  try {
+    const r = await api("/api/restart", {});
+    banner(r.ok ? "KAZ restarted with your new settings." : "KAZ didn't come back. Start it with kaz-ai start --daemon.", { err: !r.ok });
+  } catch (_) { banner("Couldn't restart KAZ. Start it with kaz-ai start --daemon.", { err: true }); }
+  busy($("restart"), false);
+};
+
+$("skip").onclick = async () => {
+  busy($("skip"), true, "Finishing"); $("save").disabled = true;
+  try { await api("/api/done", {}); document.body.classList.add("finished"); setTimeout(() => window.close(), 1200); }
+  catch (_) { busy($("skip"), false); $("save").disabled = false; banner("Couldn't reach the setup service.", { err: true }); }
+};
+
+(async () => {
+  try { state = await api("/api/state"); render(); }
+  catch (_) { banner("This setup link has expired. Run kaz-ai setup again.", { err: true }); $("save").disabled = $("skip").disabled = true; }
+})();
+</script>
+</body>
+</html>

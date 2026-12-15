@@ -1,6 +1,6 @@
-"""Media / volume tools via PipeWire pactl."""
+"""Media / volume tools via PipeWire pactl (the Windows platform adapter on Windows)."""
 from __future__ import annotations
-import subprocess, shutil
+import subprocess, shutil, sys
 from pydantic import BaseModel
 
 class SetVolumeArgs(BaseModel):
@@ -11,6 +11,10 @@ class MediaControlArgs(BaseModel):
     action: str  # play, pause, next, previous, stop
 
 async def set_volume(args: SetVolumeArgs):
+    if sys.platform == "win32":
+        from app.platform import get_platform_adapter
+        step = 5 if args.change in ("up", "down") else args.level  # same 5% step as the pactl path
+        return await get_platform_adapter().set_volume(step, args.change)
     if not shutil.which("pactl") and not shutil.which("wpctl"):
         return False, "No audio control found (pactl/wpctl missing)"
     try:
@@ -69,6 +73,14 @@ async def media_control(args: MediaControlArgs):
         method, label, want = "Previous", "Went back a track", None
     else:
         method, label, want = "PlayPause", "Toggled playback", None
+
+    if sys.platform == "win32":
+        # No MPRIS: send the media key to whichever app owns playback. Windows has a single play/pause key,
+        # so play and pause both toggle, and the result can't be verified without a new dependency.
+        from app.platform import get_platform_adapter
+        key = {"Play": "play", "Pause": "pause", "Next": "next", "Previous": "previous"}.get(method, "play_pause")
+        ok, msg = await get_platform_adapter().media_control(key)
+        return (True, f"{label}.") if ok else (False, msg)
 
     players = await _mpris_players()
 

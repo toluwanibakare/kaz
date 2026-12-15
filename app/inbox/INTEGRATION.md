@@ -37,7 +37,7 @@ inbox:
   min_score_to_draft: 40  # ranked score at or above this gets a draft
   lookback_query: "in:inbox newer_than:2d"
   create_gmail_drafts: false  # true = also create the draft in Gmail via the API; false = local drafts only, opened via compose URL
-  user_name: "Toluwani"   # sign-off name used in drafts
+  user_name: ""   # sign-off name used in drafts; empty ends them with "Thanks,"
 ```
 
 No other config keys are read. `load_settings()` merges defaults, then the

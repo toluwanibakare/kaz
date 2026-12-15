@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import quote
 import httpx
@@ -12,7 +13,25 @@ from pydantic import BaseModel, Field
 class SystemStatusArgs(BaseModel):
     what: str = Field(default="all", description="battery, memory, disk, wifi, or all")
 
+IS_WINDOWS = sys.platform == "win32"
+
+def _meminfo_windows() -> tuple[float, float]:
+    import ctypes
+
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+    m = MEMORYSTATUSEX(dwLength=ctypes.sizeof(MEMORYSTATUSEX))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return m.ullTotalPhys / 2**30, m.ullAvailPhys / 2**30
+
 def _meminfo() -> tuple[float, float]:
+    if IS_WINDOWS:
+        return _meminfo_windows()
     vals = {}
     for line in Path("/proc/meminfo").read_text().splitlines():
         k, _, v = line.partition(":")
@@ -20,7 +39,18 @@ def _meminfo() -> tuple[float, float]:
     total, avail = vals["MemTotal"] / 1048576, vals["MemAvailable"] / 1048576
     return total, avail
 
+def parse_netsh_ssid(out: str) -> str | None:
+    """SSID of the connected interface from `netsh wlan show interfaces` (skips the BSSID line)."""
+    import re
+    m = re.search(r"^\s*SSID\s*:\s*(.+?)\s*$", out, re.MULTILINE)
+    return m.group(1) if m else None
+
 def _wifi_name() -> str | None:
+    if IS_WINDOWS:
+        try:
+            return parse_netsh_ssid(subprocess.check_output(["netsh", "wlan", "show", "interfaces"], text=True, timeout=4))
+        except Exception:
+            return None
     if not shutil.which("nmcli"):
         return None
     try:
@@ -33,7 +63,12 @@ def _wifi_name() -> str | None:
     return None
 
 def _uptime() -> str:
-    secs = int(float(Path("/proc/uptime").read_text().split()[0]))
+    if IS_WINDOWS:
+        import ctypes
+        ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+        secs = ctypes.windll.kernel32.GetTickCount64() // 1000
+    else:
+        secs = int(float(Path("/proc/uptime").read_text().split()[0]))
     h, m = divmod(secs // 60, 60)
     return f"{h} hours {m} minutes" if h else f"{m} minutes"
 
@@ -127,7 +162,7 @@ def _greeting() -> str:
 async def daily_briefing(_args: BriefingArgs):
     from app.desktop.system_monitor import get_battery_info
     now = datetime.datetime.now()
-    parts = [f"{_greeting()}, Boss. It's {now.strftime('%A, %B')} {now.day}, {now.strftime('%-I:%M %p')}."]
+    parts = [f"{_greeting()}, Boss. It's {now.strftime('%A, %B')} {now.day}, {now.hour % 12 or 12}:{now.strftime('%M %p')}."]
 
     try:
         from app.tools.weather import get_weather_tool, WeatherArgs
@@ -266,6 +301,10 @@ class EmptyArgs(BaseModel):
     pass
 
 async def lock_screen(_args: EmptyArgs):
+    if IS_WINDOWS:
+        from app.platform import get_platform_adapter
+        ok, msg = await get_platform_adapter().lock_screen()
+        return (True, "Locking your screen.") if ok else (False, msg)
     try:
         subprocess.Popen(["loginctl", "lock-session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True, "Locking your screen."
@@ -279,8 +318,30 @@ def _color_scheme() -> str:
     out = subprocess.check_output(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"], text=True).strip().strip("'")
     return out
 
+_PERSONALIZE = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+
+def _set_dark_mode_windows(mode: str) -> tuple[bool, str]:
+    """Windows keeps the theme in two HKCU registry values (1 = light); broadcasting ImmersiveColorSet
+    makes open apps and the taskbar switch at once."""
+    import ctypes
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _PERSONALIZE, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+        current_dark = winreg.QueryValueEx(key, "AppsUseLightTheme")[0] == 0
+        want_dark = (not current_dark) if mode == "toggle" else mode.startswith("dark")
+        for name in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+            winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, 0 if want_dark else 1)
+    HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+    ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, "ImmersiveColorSet",
+                                             SMTO_ABORTIFHUNG, 1000, None)
+    return True, "Switched to dark mode." if want_dark else "Switched to light mode."
+
 async def set_dark_mode(args: DarkModeArgs):
     mode = args.mode.lower()
+    if IS_WINDOWS:
+        try:
+            return _set_dark_mode_windows(mode)
+        except OSError as e:
+            return False, f"I couldn't change the theme: {e}"
     try:
         current_dark = _color_scheme() == "prefer-dark"
         want_dark = (not current_dark) if mode == "toggle" else mode.startswith("dark")

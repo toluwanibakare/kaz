@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from app.memory.database import get_db
 
@@ -70,7 +71,10 @@ def parse_event_datetime(text: str) -> datetime.datetime | None:
 def notify_calendar(title: str, start_time: str, body: str = ""):
     from app.desktop.notifications import notify
     notify(f"Calendar: {title}", f"Time: {start_time} {body}".strip(), urgency="critical")
-    if shutil.which("paplay"):
+    if sys.platform == "win32":
+        from app.audio.sounds import play_wav_windows
+        play_wav_windows("alert")
+    elif shutil.which("paplay"):
         try:
             sound = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
             if not Path(sound).exists():

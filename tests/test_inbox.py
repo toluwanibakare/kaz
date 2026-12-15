@@ -138,7 +138,7 @@ def test_triage_creates_drafts_but_sends_nothing(tmp_path: Path):
 
 def test_draft_is_in_tmbs_voice_and_has_no_em_dash(tmp_path: Path):
     provider = MockGmailProvider([_job_reply()])
-    summary = triage_inbox(provider, _store(tmp_path))
+    summary = triage_inbox(provider, _store(tmp_path), settings={"user_name": "Toluwani"})
     draft = summary.drafts[0]
     assert draft.subject == "Re: Interview invite: Frontend Engineer role"
     assert draft.to == "ada@company.com"
@@ -147,6 +147,14 @@ def test_draft_is_in_tmbs_voice_and_has_no_em_dash(tmp_path: Path):
     assert draft.body.endswith("Thanks,\nToluwani")
     assert draft.compose_url.startswith("https://mail.google.com/mail/?view=cm")
     assert "Nothing was sent." in format_summary(summary)
+
+
+def test_draft_without_a_sign_off_name_ends_with_thanks(tmp_path: Path):
+    """The shipped default has no name, so nobody's drafts are signed with someone else's."""
+    from app.inbox.triage import DEFAULT_SETTINGS
+    assert DEFAULT_SETTINGS["user_name"] == ""
+    summary = triage_inbox(MockGmailProvider([_job_reply()]), _store(tmp_path), settings={"user_name": ""})
+    assert summary.drafts[0].body.endswith("\n\nThanks,")
 
 
 def test_already_surfaced_messages_are_not_repeated(tmp_path: Path):

@@ -3,11 +3,13 @@ from __future__ import annotations
 import subprocess
 import shutil
 import shlex
+import sys
 import yaml
 from pathlib import Path
 from typing import Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+IS_WINDOWS = sys.platform == "win32"  # Windows open/close/check live in app/desktop/windows_apps.py
 
 class ApplicationManager:
     def __init__(self, registry_path: Optional[Path] = None):
@@ -69,12 +71,18 @@ class ApplicationManager:
         return None
 
     def is_installed(self, command: str) -> bool:
+        if IS_WINDOWS:
+            from app.desktop import windows_apps
+            return windows_apps.is_installed(command, self.resolve(command))
         base = shlex.split(command)[0]
         if base in ("xdg-open", "flatpak"):
             return shutil.which(base) is not None
         return shutil.which(base) is not None
 
     def is_running(self, command: str) -> bool:
+        if IS_WINDOWS:
+            from app.desktop import windows_apps
+            return windows_apps.is_running(command, self.resolve(command))
         base = shlex.split(command)[0]
         try:
             out = subprocess.check_output(["pgrep", "-f", base], text=True)
@@ -86,6 +94,9 @@ class ApplicationManager:
 
     async def open(self, name: str) -> tuple[bool, str]:
         info = self.resolve(name)
+        if IS_WINDOWS:
+            from app.desktop import windows_apps
+            return windows_apps.open_app(name, info)
         if info:
             cmd = info["command"]
         else:
@@ -107,6 +118,9 @@ class ApplicationManager:
 
     async def close(self, name: str) -> tuple[bool, str]:
         info = self.resolve(name)
+        if IS_WINDOWS:
+            from app.desktop import windows_apps
+            return windows_apps.close_app(name, info)
         cmd = info["command"] if info else name
         base = shlex.split(cmd)[0]
         try:

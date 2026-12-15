@@ -29,7 +29,7 @@ DEFAULT_SETTINGS = {
     "min_score_to_draft": 40,
     "lookback_query": "in:inbox newer_than:2d",
     "create_gmail_drafts": False,
-    "user_name": "Toluwani",
+    "user_name": "",   # sign-off name in drafts; empty ends them with "Thanks,"
 }
 
 

@@ -90,7 +90,7 @@ class CopilotAnswerer:
             resp = await self.provider.generate(prompt, system=SYSTEM_PROMPT)
             return resp.text.strip()
         if detection.kind == "coding":
-            resp = await self.router.generate_reasoning(prompt, tier="general")
+            resp = await self.router.generate_reasoning(prompt, tier="general", system=SYSTEM_PROMPT)
         else:
-            resp = await self.router.generate_fast(prompt, tier="general")
+            resp = await self.router.generate_fast(prompt, tier="general", system=SYSTEM_PROMPT)
         return resp.text.strip()

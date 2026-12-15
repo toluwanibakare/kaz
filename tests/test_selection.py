@@ -47,6 +47,7 @@ async def test_search_mode_uses_the_web(replies, monkeypatch):
 @pytest.mark.asyncio
 async def test_grab_selection_prefers_primary(monkeypatch):
     import subprocess
+    monkeypatch.setattr(kmain.sys, "platform", "linux")  # this exercises the wl-paste path, not the Windows branch
     monkeypatch.setattr(kmain.shutil, "which", lambda b: "/usr/bin/" + b)
     monkeypatch.setattr(subprocess, "run", lambda cmd, **k: SimpleNamespace(stdout="  highlighted words \n" if "-p" in cmd else ""))
     assert await kmain._grab_selection() == "highlighted words"
